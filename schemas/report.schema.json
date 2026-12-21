@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "motabench/report/v1/report.json",
+  "title": "MotaBench v1 单局机器可读报告（report.json）",
+  "type": "object",
+  "required": ["schema", "bench_version", "protocol_version", "run", "objective", "mode", "termination", "counts", "costs", "diagnostics", "enforcement_scope", "limitations"],
+  "properties": {
+    "schema": { "const": "motabench.report/1" },
+    "bench_version": { "type": "string" },
+    "protocol_version": { "type": "string" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "run": {
+      "type": "object",
+      "required": ["run_id", "development", "created_at"],
+      "properties": {
+        "run_id": { "type": "string" },
+        "label": { "type": ["string", "null"] },
+        "created_at": { "type": "string" },
+        "started_at": { "type": ["string", "null"] },
+        "finished_at": { "type": ["string", "null"] },
+        "development": { "type": "boolean" },
+        "case_id": { "type": ["string", "null"] },
+        "human_intervention": { "type": ["string", "array"] }
+      }
+    },
+    "objective": { "type": "string", "enum": ["clear", "native_score", "diagnostic"] },
+    "mode": { "type": "string", "enum": ["visual", "structured", "tool", "code"] },
+    "termination": {
+      "type": ["object", "null"],
+      "required": ["reason"],
+      "properties": {
+        "reason": { "type": "string", "enum": ["win", "death", "budget_exhausted", "agent_abort", "infrastructure_error", "external_interruption", "goal_reached", "answer_submitted"] },
+        "triggered_by": { "type": ["string", "null"] },
+        "detail": { "type": ["string", "null"] },
+        "budgets": { "type": ["array", "null"] },
+        "proven_unsolvable": { "type": "boolean" }
+      }
+    },
+    "outcome": {
+      "type": ["object", "null"],
+      "required": ["cleared", "ending", "termination_reason", "native_score", "true_final_hp", "final_stats"],
+      "properties": {
+        "cleared": { "type": "boolean" },
+        "ending": { "type": ["string", "null"] },
+        "termination_reason": { "type": "string" },
+        "native_score": { "type": ["object", "null"], "required": ["total", "atk", "def"], "properties": { "total": { "type": "integer" }, "atk": { "type": "integer" }, "def": { "type": "integer" } } },
+        "true_final_hp": { "type": ["integer", "null"], "description": "scoring_state.hp：最终战斗损血与奖励结算后、展示性覆写前" },
+        "display_score_hp": { "type": ["integer", "null"], "description": "终局脚本覆写后的 hp 字段（= atk+def）" },
+        "final_stats": { "type": "object" }
+      }
+    },
+    "milestones": { "type": ["object", "null"] },
+    "resources": { "type": ["object", "null"] },
+    "counts": { "type": "object" },
+    "time": { "type": "object" },
+    "costs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "value", "unit", "scope", "status"],
+        "properties": {
+          "name": { "type": "string" },
+          "value": { "type": ["number", "null"] },
+          "unit": { "type": "string" },
+          "scope": { "type": "string" },
+          "status": { "type": "string", "enum": ["measured", "self_reported", "unavailable", "not_applicable"] }
+        }
+      }
+    },
+    "diagnostics": { "type": ["object", "string", "null"] },
+    "enforcement_scope": { "type": "object" },
+    "replay": { "type": ["object", "null"] },
+    "limitations": { "type": "array", "items": { "type": "string" } }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "motabench",
+  "version": "0.1.0",
+  "description": "MotaBench: Evaluating Long-Horizon Planning and Resource Management in Large Language Model Agents",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "motabench": "./bin/motabench.mjs"
+  },
+  "scripts": {
+    "setup": "node scripts/fetch-game.mjs && node scripts/install-browser.mjs",
+    "fetch-game": "node scripts/fetch-game.mjs",
+    "install-browser": "node scripts/install-browser.mjs",
+    "doctor": "node bin/motabench.mjs doctor",
+    "selftest": "node bin/motabench.mjs selftest",
+    "serve": "node bin/motabench.mjs serve",
+    "audit": "node scripts/audit-game.mjs",
+    "test": "node scripts/run-tests.mjs unit",
+    "test:e2e": "node scripts/run-tests.mjs e2e",
+    "test:cli": "node scripts/cli-smoke.mjs"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "playwright": "1.66.1"
+  },
+  "devDependencies": {
+    "acorn": "8.19.2"
+  }
+}

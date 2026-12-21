@@ -1,0 +1,16 @@
+{
+  "schema": "motabench.known-min-differences/1",
+  "description": "页面实际执行的 libs/*.min.js 与仓库内可读源码 *.js 之间，经 AST 规范化比较后仍存在的差异。scripts/audit-game.mjs 只允许这些已登记的差异；出现任何其他差异即失败。",
+  "differences": [
+    {
+      "file": "libs/events.js",
+      "label": "events.prototype.doAction",
+      "kind": "trailing_break_added_by_minifier",
+      "location": "switch (data.type) case \"input\"",
+      "source_behavior": "case \"input\" 末尾没有 break：执行 this.doAction() 后落入下一个 case \"if\"，对 input 事件不存在的 data.condition（undefined）调用 core.calValue，抛出 TypeError；该异常被 main.js 中键盘/鼠标处理函数的 try/catch 吞掉。",
+      "min_behavior": "压缩版在 this.doAction() 之后补了 break;，不再落入 case \"if\"，因此不会抛出该异常。",
+      "impact": "无。type:\"input\" 事件在本塔 27 个楼层（libs/floors.min.js）中出现 0 次，该分支在本游戏中不可达。即便可达，doAction 已在落入前完成下一步事件处理，差异仅为一个被吞掉的异常。",
+      "verified_at": "2026-12-21"
+    }
+  ]
+}

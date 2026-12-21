@@ -1,0 +1,20 @@
+# code 模式 docker 后端使用的"考生程序执行镜像"——参考实现。
+#
+# 本版本交付时【未实机构建或运行过本文件】（开发机上 Docker 守护进程未运行），使用前请先自行构建并运行：
+#   docker build -f deploy/Dockerfile.code -t motabench-code:local .
+#   node bin/motabench.mjs doctor            # 设置 MOTABENCH_CODE_BACKEND=docker 后运行：会检查 Docker 与该镜像是否存在
+#   set MOTABENCH_CODE_BACKEND=docker && npm run selftest -- --full    # 在 docker 后端下跑一遍闭环自检（cmd.exe 语法）
+#
+# 镜像只提供一个支持 ES 模块的 Node 运行时：不含评测器代码、不含游戏资源、不含任何令牌。
+# 评测器按下面的参数启动它（见 src/code/runner.mjs 的 spawnChild）：
+#   docker run --rm --network none --read-only --tmpfs /tmp:rw,size=64m --cap-drop ALL \
+#     --security-opt no-new-privileges --pids-limit 64 --memory=<code_memory_mb>m --cpus=1 \
+#     -v <本局工作区>:/work:rw -w /work -e MOTABENCH_WORKSPACE=/work ... motabench-code:local \
+#     node --max-old-space-size=<code_memory_mb> main.mjs
+# 基础镜像标签请按自己的环境确认后固定（例如钉到具体的 digest）。
+FROM node:24-bookworm-slim
+
+ENV NODE_ENV=production
+WORKDIR /work
+# 运行时以非 root 运行的选项：评测器当前未传 --user；如需强制，可在自己的部署中给 docker 运行参数追加 --user
+RUN node --version && node -e "import('node:fs').then(()=>console.log('esm ok'))"

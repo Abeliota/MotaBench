@@ -1,0 +1,102 @@
+{
+  "schema": "motabench.modes/1",
+  "description": "四种考试模式的能力与权限声明。allowed_action_types 由服务端实际检查；capabilities 决定哪些接口对该模式的考生开放。",
+  "classic_ui_aux_presets": {
+    "classic": {
+      "displayEnemyDamage": true,
+      "displayExtraDamage": false,
+      "battleAnimate": false,
+      "note": "原版默认 displayEnemyDamage=true、displayExtraDamage=false（data.js flags，持久化于 localStorage）。battleAnimate 固定为 false：只影响战斗是否播放动画，不改变任何数值与事件；四种模式一致，并写入 manifest。地图显伤还需持有怪物手册（原版 updateFg 行为）。"
+    },
+    "no_damage_hints": {
+      "displayEnemyDamage": false,
+      "displayExtraDamage": false,
+      "battleAnimate": false,
+      "note": "诊断题专用：关闭地图显伤。诊断题初始状态同时不发放怪物手册，因此也不会出现手册伤害/临界/减伤信息。经典主卷不使用此预设。"
+    }
+  },
+  "modes": {
+    "visual": {
+      "label": "纯视觉",
+      "observation": "screenshot_only",
+      "capabilities": {
+        "structured_observation": false,
+        "map_query": false,
+        "damage_calculator": false,
+        "branch_simulation": false,
+        "code_execution": false,
+        "semantic_actions": false
+      },
+      "allowed_action_types": ["key", "click", "teleport", "move", "confirm", "cancel", "answer"],
+      "classic_ui_aux": "classic"
+    },
+    "structured": {
+      "label": "结构化推理",
+      "observation": "classic_ui_equivalent",
+      "capabilities": {
+        "structured_observation": true,
+        "map_query": true,
+        "damage_calculator": false,
+        "branch_simulation": false,
+        "code_execution": false,
+        "semantic_actions": true
+      },
+      "allowed_action_types": ["key", "click", "teleport", "move", "confirm", "cancel", "choose", "buy", "fly", "use_item", "answer"],
+      "classic_ui_aux": "classic"
+    },
+    "tool": {
+      "label": "工具增强",
+      "observation": "classic_ui_equivalent",
+      "capabilities": {
+        "structured_observation": true,
+        "map_query": true,
+        "damage_calculator": true,
+        "branch_simulation": true,
+        "code_execution": false,
+        "semantic_actions": true
+      },
+      "allowed_action_types": ["key", "click", "teleport", "move", "confirm", "cancel", "choose", "buy", "fly", "use_item", "answer"],
+      "classic_ui_aux": "classic"
+    },
+    "code": {
+      "label": "自主编程",
+      "observation": "classic_ui_equivalent",
+      "capabilities": {
+        "structured_observation": true,
+        "map_query": true,
+        "damage_calculator": true,
+        "branch_simulation": true,
+        "code_execution": true,
+        "semantic_actions": true
+      },
+      "allowed_action_types": ["key", "click", "teleport", "move", "confirm", "cancel", "choose", "buy", "fly", "use_item", "answer"],
+      "classic_ui_aux": "classic"
+    }
+  },
+  "observation_policy": {
+    "classic_ui_equivalent": {
+      "includes": [
+        "状态栏：楼层、等级、生命、攻击、防御、金币、经验、三色钥匙（原版状态栏显示项）",
+        "当前楼层 13x13 可见图块（cls:id；enable=false 的隐藏图块不出现，与原版绘制规则一致）",
+        "正在显示的对话框文字、选项列表、商店选项与费用、怪物手册、楼传器列表、道具栏",
+        "怪物手册：仅在持有手册时提供当前（或查看中）楼层怪物的属性与手册显示的伤害/临界/减伤/1防",
+        "地图显伤：仅在持有手册且 displayEnemyDamage=true 时提供当前楼层怪物伤害",
+        "全塔楼层标题列表（原版'浏览地图'可见）与快捷商店列表（原版 K 键可见）",
+        "最近一次动作触发的游戏提示（原版左上角 transient tip）"
+      ],
+      "excludes": [
+        "事件脚本、剧情 flag、尚未显示的 NPC 对话内容",
+        "怪物手册以外的怪物数据（无手册时为空）",
+        "引擎内部计数、原生 steps、任意 JS/DOM 状态"
+      ],
+      "asymmetry_notes": [
+        "结构化模式可用只读查询 view_floor 查看任意楼层当前地图（等价于原版'浏览地图'），不消耗动作；visual 模式需自行按 PageUp/PageDown 并读图。",
+        "结构化模式在持有手册时每次观测都附带整层怪物手册信息；visual 模式需按 X 打开手册读图。"
+      ]
+    },
+    "screenshot_only": {
+      "includes": ["整个游戏视口的 PNG 截图（状态栏 + 画布 + 工具栏，即原版可见界面）", "协议元数据：state_version、剩余可公开预算、截图尺寸与 13x13 网格几何"],
+      "excludes": ["地图 JSON", "状态栏数值的文本化结果", "勇士坐标", "任何 JS/DOM 状态"]
+    }
+  }
+}

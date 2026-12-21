@@ -1,0 +1,21 @@
+# 第三方游戏资源：不含在本仓库中，由 `npm run fetch-game` 按固定提交获取并校验
+/vendor/
+
+# 运行时产物（含 runs/.admin-token）
+/runs/
+/.motabench/
+/exports/
+/candidate-out/
+
+# 依赖与缓存
+/node_modules/
+/.cache/
+*.log
+
+# 本地配置（可能含令牌）
+.env
+.env.*
+motabench.local.json
+
+# 临时脚本
+/scratch/

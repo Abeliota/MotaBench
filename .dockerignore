@@ -1,0 +1,11 @@
+# 构建评测服务镜像时的上下文排除项（deploy/Dockerfile.server）。
+# vendor/ 不进入构建上下文：游戏资源在镜像构建阶段由 npm run fetch-game 按固定提交获取并校验。
+node_modules
+vendor
+runs
+exports
+candidate-out
+scratch
+.git
+.gitignore
+*.log

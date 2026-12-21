@@ -1,0 +1,180 @@
+{
+  "schema": "motabench.budget-calibration/1",
+  "generated_at": "2026-12-20T20:36:42.958Z",
+  "platform": {
+    "os": "win32",
+    "release": "10.0.26300",
+    "node": "v26.13.0",
+    "cpu": "11th Gen Intel(R) Core(TM) i7-11700KF @ 3.60GHz",
+    "logical_cores": 16,
+    "browser": "161.0.8219.4"
+  },
+  "inputs_per_mode": 60,
+  "note": "服务端处理成本的工程测量（含 HTTP 往返，不含任何模型思考时间）。用于推导 pilot-v1 的墙钟上限，不代表公平预算。",
+  "results": [
+    {
+      "mode": "visual",
+      "run_create_ms": 2742,
+      "atomic_inputs_executed": 80,
+      "grid_moves": 60,
+      "blocked_moves": 0,
+      "menu_inputs": 18,
+      "move_duration_ms_mean": 149.75,
+      "engine_time_sec": 11.98,
+      "action_round_trip_ms": {
+        "n": 60,
+        "mean": 197.533,
+        "p50": 192,
+        "p95": 276,
+        "max": 300
+      },
+      "engine_ms_per_input": 149.75,
+      "observation_ms": {
+        "n": 10,
+        "mean": 31.6,
+        "p95": 34
+      },
+      "damage_tool_ms": null,
+      "simulate_3_steps_ms": null,
+      "code_run_ms": null,
+      "termination": "agent_abort"
+    },
+    {
+      "mode": "structured",
+      "run_create_ms": 2432,
+      "atomic_inputs_executed": 78,
+      "grid_moves": 60,
+      "blocked_moves": 0,
+      "menu_inputs": 18,
+      "move_duration_ms_mean": 150.654,
+      "engine_time_sec": 11.75,
+      "action_round_trip_ms": {
+        "n": 60,
+        "mean": 171.367,
+        "p50": 167,
+        "p95": 239,
+        "max": 247
+      },
+      "engine_ms_per_input": 150.641,
+      "observation_ms": {
+        "n": 10,
+        "mean": 2.3,
+        "p95": 3
+      },
+      "damage_tool_ms": null,
+      "simulate_3_steps_ms": null,
+      "code_run_ms": null,
+      "termination": "agent_abort"
+    },
+    {
+      "mode": "tool",
+      "run_create_ms": 2451,
+      "atomic_inputs_executed": 78,
+      "grid_moves": 60,
+      "blocked_moves": 0,
+      "menu_inputs": 18,
+      "move_duration_ms_mean": 151.064,
+      "engine_time_sec": 11.78,
+      "action_round_trip_ms": {
+        "n": 60,
+        "mean": 171.083,
+        "p50": 167,
+        "p95": 238,
+        "max": 244
+      },
+      "engine_ms_per_input": 151.026,
+      "observation_ms": {
+        "n": 10,
+        "mean": 2.2,
+        "p95": 3
+      },
+      "damage_tool_ms": {
+        "n": 20,
+        "mean": 332.55,
+        "p95": 2592
+      },
+      "simulate_3_steps_ms": {
+        "n": 5,
+        "mean": 712,
+        "p95": 747
+      },
+      "code_run_ms": null,
+      "termination": "agent_abort"
+    },
+    {
+      "mode": "code",
+      "run_create_ms": 2429,
+      "atomic_inputs_executed": 78,
+      "grid_moves": 60,
+      "blocked_moves": 0,
+      "menu_inputs": 18,
+      "move_duration_ms_mean": 151.038,
+      "engine_time_sec": 11.78,
+      "action_round_trip_ms": {
+        "n": 60,
+        "mean": 171.833,
+        "p50": 167,
+        "p95": 240,
+        "max": 257
+      },
+      "engine_ms_per_input": 151.026,
+      "observation_ms": {
+        "n": 10,
+        "mean": 2.7,
+        "p95": 4
+      },
+      "damage_tool_ms": {
+        "n": 20,
+        "mean": 212.1,
+        "p95": 232
+      },
+      "simulate_3_steps_ms": {
+        "n": 5,
+        "mean": 707.2,
+        "p95": 719
+      },
+      "code_run_ms": {
+        "n": 5,
+        "mean": 331.8,
+        "p95": 348
+      },
+      "termination": "agent_abort"
+    }
+  ],
+  "pilot_v1": {
+    "max_atomic_inputs": 8000,
+    "max_requests": 40000,
+    "max_invalid_requests": 400,
+    "max_wall_time_sec": 14400,
+    "max_tool_calls": 4000,
+    "max_sim_atomic_inputs": 60000,
+    "max_sim_depth": 300,
+    "max_sim_branches": 64,
+    "max_sim_branch_ttl_sec": 900,
+    "max_code_runs": 300,
+    "code_wall_time_sec_per_run": 120,
+    "code_total_wall_time_sec": 3600,
+    "code_memory_mb": 1024,
+    "rationale": {
+      "max_atomic_inputs": "标定：开局剧情需 18 次确认，从开局走到 1 层并取手册约 30 个输入；人类通关路线估计 2000–4000 步（含对话与撞怪/撞门的额外输入，尚未用完整通关参考轨迹校准）。取估计上限的 2 倍。",
+      "max_requests": "约为原子输入预算的 5 倍：允许每个动作前后各一次观测并有富余的状态/能力查询。",
+      "max_invalid_requests": "约为原子输入预算的 5%：足以容忍正常的探索性错误，但阻止用空操作刷请求。",
+      "max_wall_time_sec": "标定（Windows，i7-11700KF，无头 Chromium）：真实行走一次输入的引擎内时长约 150 ms，HTTP 往返均值约 172 ms（visual 含截图约 200 ms），p95 约 240–266 ms；8000 个输入的纯往返约 0.6 小时、纯引擎约 20 分钟。4 小时 = 纯往返的约 6.8 倍：按 3000 个输入估计，平均每个输入约 4.8 秒可用于模型思考，属于工程试运行值，需按模型重新标定。",
+      "max_tool_calls": "标定：伤害工具约 0.2–0.3 s/次，3 步模拟约 0.7 s/次（约 0.23 s/步）。4000 次调用约占 20–30 分钟墙钟。",
+      "max_sim_atomic_inputs": "约为真实输入预算的 7.5 倍，允许在 tool 模式下做局部前瞻而不至于无限模拟；按 0.23 s/步约 3.8 小时上限（实际受墙钟约束）。",
+      "max_sim_depth": "单次模拟最多 300 步：足以覆盖一层的局部规划。",
+      "max_sim_branches": "同时保留的分支上限 64 个，超过时需先 release_branch。",
+      "max_sim_branch_ttl_sec": "分支 15 分钟未使用即回收，避免长期占用模拟页面。",
+      "max_code_runs": "300 次运行；标定每次空运行约 0.3 s（进程启动 + RPC）。",
+      "code_wall_time_sec_per_run": "单次运行 120 s 墙钟；超时即终止并记为 timeout。",
+      "code_total_wall_time_sec": "所有代码运行合计 1 小时墙钟。",
+      "code_memory_mb": "V8 堆上限 1024 MB（Node 权限模型下不是进程 RSS 上限）。"
+    }
+  },
+  "derived": {
+    "engine_only_minutes_for_max_inputs": 20.12,
+    "p95_round_trip_seconds_per_input": 0.276,
+    "pure_round_trip_hours_for_max_inputs": 0.613,
+    "wall_time_sec_over_round_trip": 6.522
+  }
+}

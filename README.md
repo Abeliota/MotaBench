@@ -1,0 +1,135 @@
+# MotaBench v0.1
+
+**MotaBench: Evaluating Long-Horizon Planning and Resource Management in Large Language Model Agents**
+
+MotaBench 把固定版本的《24 层魔塔》（arcxingye/MagicTower，HTML5 复刻版 v1.4.2）包成一个可复现、可审计的评测环境：评测器持有游戏引擎与裁判，被测 Agent 只能通过版本化的 HTTP/JSON 接口观察与行动；每局产出可回放核对的轨迹、预算用量与报告，并附一组经过引擎交叉验证的诊断题。
+
+> 当前版本的验证范围：只在 **Windows 11 + Node 26.13 + 固定 Chromium 161** 上实际运行验证（见 [docs/verification.md](docs/verification.md)）。Linux/macOS、Docker 后端、真实模型参加的正式测评**尚未实机验证**。完整 24 层的合法通关参考轨迹**尚未具备**，因此"通关"相关验收以局部胜利测试代替。
+
+## 1. 它做什么
+
+| 组件 | 作用 |
+| --- | --- |
+| 游戏适配层 | 在无头 Chromium 中加载固定提交的引擎（逐文件 sha256 锁定），把按键/点击/瞬移作为原子输入送入原版输入处理函数，等待引擎稳定后结算；记录事件账本、捕获终局状态 |
+| 观测与权限层 | 四种模式共享同一权威状态来源，只在"能看到什么 / 能调用什么"上不同；权限在服务端逐请求实际检查 |
+| 会话与预算 | 每局独立 run_id、浏览器上下文、目录、令牌；请求/原子输入/无效请求/工具/模拟/代码/墙钟分别计数；断点恢复保持同一 run_id 与累计预算 |
+| 裁判 | 正式胜利 = 上游 MT24 的官方胜利事件；原版分数 = 终局攻击 + 防御；真实终局 HP 在终局脚本覆写前单独保存；版本化里程碑与资源账本 |
+| 记录与回放 | manifest.json / trajectory.jsonl / report.json / report.md / 截图；在全新浏览器上下文重放原子输入并逐步核对状态哈希 |
+| 公共客户端层 | 零依赖 HTTP 客户端库、单文件最小客户端、薄 CLI；不依赖任何模型 SDK |
+| 诊断层 | 5 组配对题（10 实例）+ 1 个多解等价实例 + 1 个截图读取题（共 12 题）；oracle 为纯模型穷举 + 真实引擎交叉验证 |
+
+### 四种模式
+
+| id | 观测 | 动作 | 工具 | 代码执行 |
+| --- | --- | --- | --- | --- |
+| `visual` | 仅游戏截图 + 截图网格元数据 | 真实按键、界面点击、瞬移 | 无 | 无 |
+| `structured` | 原版界面可见信息的结构化形式（含只读看图） | 上述 + 语义动作 | 无 | 无 |
+| `tool` | 同 structured | 同 structured | 伤害计算、分支模拟 | 无 |
+| `code` | 同 structured | 同 structured | 同 tool + 工作区内 RPC | 受控执行（Node 权限模型 / Docker） |
+
+## 2. 安装
+
+前置：Node.js ≥ 20（本次验证 26.13；`code` 模式的本机隔离后端需要支持 `--permission` 的 Node ≥ 23，否则请用 Docker 后端）、git、约 1 GB 磁盘。安装阶段需要公网（git clone 上游仓库、下载 Chromium）；**安装完成后运行时不访问任何公网服务**。
+
+Windows（cmd）：
+
+```bat
+git clone https://github.com/Abeliota/MotaBench.git && cd MotaBench
+npm ci
+:: 可选：Chromium 官方 CDN 慢时使用镜像
+set PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright
+npm run setup          :: 按固定提交获取游戏资源并逐文件校验；下载与 playwright 版本绑定的 Chromium
+npm run doctor         :: 环境自检：Node、配置、schema、游戏资源哈希、浏览器、代码执行隔离
+```
+
+Linux（bash）：
+
+```bash
+git clone https://github.com/Abeliota/MotaBench.git && cd MotaBench
+npm ci
+# 可选：export PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright
+npm run setup
+npm run doctor
+```
+
+macOS：步骤相同，但**本版本未在 macOS 上验证**。
+
+上游游戏资源不在本仓库中（上游无顶层 LICENSE，见 [THIRD_PARTY.md](THIRD_PARTY.md)）；`scripts/fetch-game.mjs` 按固定提交获取，`vendor/` 已被 git 忽略。若机器无法访问 GitHub，可在有网络的机器上执行 `npm run fetch-game` 后把 `vendor/magic-tower` 整目录复制过去，`npm run doctor` 会逐文件校验。
+
+## 3. 从干净克隆到第一场考试
+
+```bat
+:: 0) 自检（无需任何模型凭据）
+npm run selftest                      :: 约 1 分钟：四种模式 + 协议语义 + 1 道诊断题 + 回放
+npm run selftest -- --full            :: 约 3 分钟：全部诊断题经公开协议走参考路线 + oracle 引擎交叉验证
+npm test                              :: 77 个单元测试
+npm run test:e2e                      :: 37 个端到端测试（真实浏览器与引擎，约 4 分钟）
+npm run test:cli                      :: 43 项 CLI 全流程检查：启动真实服务走完创建 → 动作 → 导出 → 回放（约 3 分钟）
+:: 1) 启动评测服务（终端 1）
+npm run serve -- --port 8787 --runs-dir runs
+::    管理令牌：设置 MOTABENCH_ADMIN_TOKEN，否则自动生成并写入 runs\.admin-token（不要提交或分享）
+
+:: 2) 评测方创建对局（终端 2；Linux 把 set X=Y && 换成 X=Y 前缀）
+set MOTABENCH_ADMIN_TOKEN=<admin token>
+set MOTABENCH_URL=http://127.0.0.1:8787
+node bin/motabench.mjs runs create --mode structured --objective clear --model <模型名> --agent <Agent名> --agent-version <版本>
+::    输出 run_id 与 candidate_token —— candidate_token 是交给考生的唯一凭据
+
+:: 3) 考生接入（终端 3；只需 candidate_token，不需要管理令牌）
+set MOTABENCH_CANDIDATE_TOKEN=<candidate_token>
+node bin/motabench.mjs instructions
+node bin/motabench.mjs observe
+node bin/motabench.mjs act --actions my-actions.json
+node bin/motabench.mjs status
+node bin/motabench.mjs abort --reason "done"
+
+:: 4) 取回结果（终端 2）
+node bin/motabench.mjs runs show <run_id>
+node bin/motabench.mjs runs export <run_id> --out exports\<run_id>
+node bin/motabench.mjs replay <run_id>
+node bin/motabench.mjs aggregate runs --out exports\summary.md --json exports\summary.json
+```
+
+无模型的接入示例（可直接运行）：`examples/minimal-client.mjs`（单文件、零依赖）与 `examples/scripted-agent.mjs`（基于客户端库的脚本策略）。样例报告：[examples/sample-run/report.md](examples/sample-run/report.md)。
+
+## 4. 仓库结构
+
+```
+adapter/            注入游戏页面的三段脚本：引擎挂钩与输入结算 / 观测 / 标准工具
+src/game/           浏览器启动、页面封装、静态游戏服务、状态哈希
+src/core/           Run（会话/预算/裁判/日志/检查点）、动作规划、预算、裁判纯函数、回放
+src/server.mjs      HTTP/JSON 评测服务（控制方与考生两套令牌）
+src/client.mjs      零依赖公共客户端库
+src/tools/          伤害计算与分支模拟
+src/code/           code 模式受控执行器与考生 SDK
+src/diagnostics/    诊断题楼层、纯模型 oracle、题库注册表与引擎交叉验证
+src/report/         manifest / 报告 / 聚合
+bin/motabench.mjs   薄 CLI
+configs/            模式、预算、里程碑、游戏资源锁（逐文件 sha256）、已知差异登记
+schemas/            动作请求 / 错误 / 报告的 JSON Schema（2020-12）
+scripts/            获取与校验游戏资源、安装浏览器、审计、标定、测试入口
+deploy/             容器化参考（评测服务镜像与编排、code 模式执行镜像）——本版本未实机验证
+tests/unit tests/e2e
+docs/               来源与补丁、协议、规则、评分与计量、接入、诊断、部署、验证记录
+examples/           考生指令、最小客户端、脚本示例、样例运行
+```
+
+## 5. 文档
+
+- [docs/game-source-and-patches.md](docs/game-source-and-patches.md) — 上游固定提交、实际加载的文件、确认过的规则事实、补丁清单、许可边界
+- [docs/protocol.md](docs/protocol.md) — HTTP/JSON 协议、schema、动作语义、错误与幂等
+- [docs/rules.md](docs/rules.md) — 动作空间、辅助设置、观测策略、预算规则、终止原因
+- [docs/scoring-and-metering.md](docs/scoring-and-metering.md) — 目标与计分、真实终局 HP、里程碑、计量口径、pilot-v1 标定、聚合
+- [docs/agent-onboarding.md](docs/agent-onboarding.md) — 外部 Agent 如何接入
+- [docs/diagnostics.md](docs/diagnostics.md) — 诊断题设计、oracle 与验证结果
+- [docs/deploy.md](docs/deploy.md) — 安装与迁移、容器参考、运行目录、中断恢复
+- [docs/verification.md](docs/verification.md) — 验证清单与实际执行记录
+- [THIRD_PARTY.md](THIRD_PARTY.md) — 自有代码与第三方资源的边界
+
+## 6. 已知限制（详见 docs/verification.md）
+
+- 没有完整 24 层的合法通关参考轨迹；通关判定通过 MT24 局部胜利测试（明确标注为测试夹具）与裁判单元测试验证。
+- 没有进行任何真实模型参加的测评；`pilot-v1` 预算是工程试运行值。
+- 考生自身机器上的文件系统与网络不在评测器隔离范围内；同机运行时理论上可读取本仓库与游戏资源。
+- 模型 token 与费用只能在考生自报时记录（`self_reported`），否则为 `unavailable`。
+- 上游仓库无 LICENSE：本仓库不分发其任何文件。

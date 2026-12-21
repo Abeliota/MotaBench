@@ -1,0 +1,764 @@
+{
+  "floorIds": [
+    "MT0",
+    "MT1",
+    "MT2",
+    "MT3",
+    "MT4",
+    "MT5",
+    "MT6",
+    "MT7",
+    "MT8",
+    "MT9",
+    "MT10",
+    "MT11",
+    "MT12",
+    "MT13",
+    "MT14",
+    "MT15",
+    "MT16",
+    "MT17",
+    "MT18",
+    "MT19",
+    "MT20",
+    "MT21",
+    "MT22",
+    "MT23D",
+    "MT23L",
+    "MT23R",
+    "MT24"
+  ],
+  "floors": {
+    "MT0": {
+      "title": "主塔 0 层",
+      "name": "0",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "6,1->MT1 (downFloor)"
+      ],
+      "event_locs": [
+        "5,9"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [
+        "levelUp"
+      ],
+      "items_checked": [
+        "cross"
+      ],
+      "items_granted": [
+        "blueKey=item:blueKey+1",
+        "redKey=item:redKey+1",
+        "yellowKey=item:yellowKey+1"
+      ],
+      "level_changes": [],
+      "event_types": {
+        "setValue": 7,
+        "move": 1,
+        "show": 2,
+        "if": 1,
+        "animate": 2,
+        "hide": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 23
+    },
+    "MT1": {
+      "title": "主塔 1 层",
+      "name": "1",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "1,1->MT2 (downFloor)",
+        "6,11->MT0 (upFloor)"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {},
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT2": {
+      "title": "主塔 2 层",
+      "name": "2",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "1,11->MT3 (downFloor)",
+        "1,1->MT1 (upFloor)"
+      ],
+      "event_locs": [
+        "8,11",
+        "10,11"
+      ],
+      "afterBattle_locs": [
+        "9,7"
+      ],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "setValue": 2,
+        "hide": 2,
+        "openDoor": 2
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT3": {
+      "title": "主塔 3 层",
+      "name": "3",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "11,11->MT4 (downFloor)",
+        "1,11->MT2 (upFloor)"
+      ],
+      "event_locs": [
+        "6,1"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [
+        "moneyShop1"
+      ],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openShop": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT4": {
+      "title": "主塔 4 层",
+      "name": "4",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "1,11->MT5 (downFloor)",
+        "11,11->MT3 (upFloor)"
+      ],
+      "event_locs": [
+        "6,1"
+      ],
+      "afterBattle_locs": [
+        "6,4"
+      ],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [
+        "visitedThief"
+      ],
+      "items_checked": [
+        "icePickaxe"
+      ],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "if": 2,
+        "openDoor": 2,
+        "setValue": 1,
+        "hide": 3
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT5": {
+      "title": "主塔 5 层",
+      "name": "5",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "10,11->MT6 (downFloor)",
+        "1,11->MT4 (upFloor)"
+      ],
+      "event_locs": [
+        "2,8",
+        "11,4"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [
+        "expShop1",
+        "keyShop"
+      ],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openShop": 2
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT6": {
+      "title": "主塔 6 层",
+      "name": "6",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "5,11->MT7 (downFloor)",
+        "10,11->MT5 (upFloor)"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {},
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT7": {
+      "title": "主塔 7 层",
+      "name": "7",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "1,1->MT8 (downFloor)",
+        "5,11->MT6 (upFloor)"
+      ],
+      "event_locs": [
+        "5,5"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openDoor": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT8": {
+      "title": "主塔 8 层",
+      "name": "8",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "7,5->MT9 (downFloor)",
+        "1,1->MT7 (upFloor)"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {},
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT9": {
+      "title": "主塔 9 层",
+      "name": "9",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "7,7->MT10 (downFloor)",
+        "7,5->MT8 (upFloor)"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {},
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT10": {
+      "title": "主塔 10 层",
+      "name": "10",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "1,11->MT11 (downFloor)",
+        "6,7->MT9 (upFloor)"
+      ],
+      "event_locs": [
+        "4,7"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openDoor": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT11": {
+      "title": "主塔 11 层",
+      "name": "11",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "11,11->MT12 (downFloor)",
+        "1,11->MT10 (upFloor)"
+      ],
+      "event_locs": [
+        "6,9"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [
+        "moneyShop2"
+      ],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openShop": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT12": {
+      "title": "主塔 12 层",
+      "name": "12",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "1,11->MT13 (downFloor)",
+        "11,11->MT11 (upFloor)"
+      ],
+      "event_locs": [
+        "1,1"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [
+        "blueKey",
+        "redKey",
+        "yellowKey"
+      ],
+      "items_granted": [
+        "blueKey=item:blueKey-1",
+        "redKey=item:redKey-1",
+        "yellowKey=item:yellowKey-1"
+      ],
+      "level_changes": [],
+      "event_types": {
+        "choices": 1,
+        "if": 3,
+        "setValue": 6,
+        "exit": 1,
+        "revisit": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT13": {
+      "title": "主塔 13 层",
+      "name": "13",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "6,11->MT14 (downFloor)",
+        "1,11->MT12 (upFloor)"
+      ],
+      "event_locs": [
+        "5,7",
+        "4,7"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [
+        "expShop2"
+      ],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openShop": 1,
+        "openDoor": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT14": {
+      "title": "主塔 14 层",
+      "name": "14",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "6,1->MT15 (downFloor)",
+        "6,11->MT13 (upFloor)"
+      ],
+      "event_locs": [
+        "6,5"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openDoor": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT15": {
+      "title": "主塔 15 层",
+      "name": "15",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "7,1->MT16 (downFloor)",
+        "5,1->MT14 (upFloor)"
+      ],
+      "event_locs": [
+        "5,4",
+        "7,4"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "choices": 2,
+        "if": 2,
+        "setValue": 4,
+        "hide": 2
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT16": {
+      "title": "主塔 16 层",
+      "name": "16",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "6,8->MT17 (downFloor)",
+        "7,1->MT15 (upFloor)"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [
+        "6,6"
+      ],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [
+        "change"
+      ],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "setValue": 1,
+        "function": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT17": {
+      "title": "主塔 17 层",
+      "name": "17",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "1,11->MT18 (downFloor)",
+        "6,8->MT16 (upFloor)"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {},
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT18": {
+      "title": "主塔 18 层",
+      "name": "18",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "1,11->MT17 (upFloor)"
+      ],
+      "event_locs": [
+        "11,11",
+        "6,6",
+        "6,5"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [
+        "princess"
+      ],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "changeFloor": 1,
+        "openDoor": 1,
+        "if": 1,
+        "setValue": 1,
+        "show": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT19": {
+      "title": "主塔 19 层",
+      "name": "19",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "6,4->MT20 (downFloor)",
+        "11,11->MT18 (upFloor)"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [
+        "3,6",
+        "9,6",
+        "6,7"
+      ],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openDoor": 2
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT20": {
+      "title": "主塔 20 层",
+      "name": "20",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "6,4->MT19 (upFloor)"
+      ],
+      "event_locs": [
+        "6,8"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "changeFloor": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT21": {
+      "title": "主塔 21 层",
+      "name": "21",
+      "canFlyTo": false,
+      "canUseQuickShop": false,
+      "changeFloor": [
+        "6,1->MT22 (downFloor)",
+        "6,8->MT20 (upFloor)"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [
+        "6,2"
+      ],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [
+        "change"
+      ],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openDoor": 2,
+        "hide": 1,
+        "setValue": 1,
+        "function": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT22": {
+      "title": "主塔 22 层",
+      "name": "22",
+      "canFlyTo": true,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "6,1->MT21 (upFloor)",
+        "1,6->MT23L",
+        "11,6->MT23R",
+        "6,11->MT23D"
+      ],
+      "event_locs": [
+        "5,3"
+      ],
+      "afterBattle_locs": [],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [
+        "wand1",
+        "wand2"
+      ],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "if": 1,
+        "animate": 1,
+        "setBlock": 9,
+        "hide": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT23D": {
+      "title": "主塔 23 层",
+      "name": "23",
+      "canFlyTo": false,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "6,1->MT22"
+      ],
+      "event_locs": [
+        "6,7"
+      ],
+      "afterBattle_locs": [
+        "6,9"
+      ],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "changeFloor": 1,
+        "openDoor": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT23L": {
+      "title": "主塔 23 层",
+      "name": "23",
+      "canFlyTo": false,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "11,6->MT22"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [
+        "3,6"
+      ],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openDoor": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT23R": {
+      "title": "主塔 23 层",
+      "name": "23",
+      "canFlyTo": false,
+      "canUseQuickShop": true,
+      "changeFloor": [
+        "1,6->MT22"
+      ],
+      "event_locs": [],
+      "afterBattle_locs": [
+        "9,6"
+      ],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "openDoor": 1
+      },
+      "has_win": false,
+      "firstArrive_length": 0
+    },
+    "MT24": {
+      "title": "地下层",
+      "name": "地下层",
+      "canFlyTo": false,
+      "canUseQuickShop": false,
+      "changeFloor": [],
+      "event_locs": [],
+      "afterBattle_locs": [
+        "6,4"
+      ],
+      "afterGetItem_locs": [],
+      "shops_opened": [],
+      "flags_referenced": [],
+      "items_checked": [],
+      "items_granted": [],
+      "level_changes": [],
+      "event_types": {
+        "setValue": 1,
+        "win": 1
+      },
+      "has_win": true,
+      "firstArrive_length": 0
+    }
+  }
+}

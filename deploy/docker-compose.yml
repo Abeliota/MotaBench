@@ -1,0 +1,28 @@
+# 评测服务的容器化参考编排——【本版本未实机运行过】，使用前请自行验证。
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   node bin/motabench.mjs doctor --json      # 在宿主机上确认可以访问服务（MOTABENCH_URL 默认即 127.0.0.1:8787）
+#
+# 管理令牌：设置环境变量 MOTABENCH_ADMIN_TOKEN；不设置时服务会自动生成并写入数据卷里的 .admin-token
+#   docker compose -f deploy/docker-compose.yml exec motabench cat /data/runs/.admin-token
+# 端口只发布到宿主的 127.0.0.1：需要远程访问时请自行加 TLS 与访问控制，不要直接暴露到公网。
+services:
+  motabench:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+    image: motabench-server:local
+    command: ["node", "bin/motabench.mjs", "serve", "--host", "0.0.0.0", "--port", "8787", "--runs-dir", "/data/runs"]
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      # 为空时由服务自动生成管理令牌并写入 /data/runs/.admin-token
+      MOTABENCH_ADMIN_TOKEN: ${MOTABENCH_ADMIN_TOKEN:-}
+      MOTABENCH_CODE_BACKEND: node-permission
+    volumes:
+      - motabench-runs:/data/runs
+    # Chromium 需要较大的 /dev/shm；评测器已传 --disable-dev-shm-usage，这里再放宽一层
+    shm_size: "1gb"
+    restart: unless-stopped
+
+volumes:
+  motabench-runs:

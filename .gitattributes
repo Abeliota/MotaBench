@@ -1,0 +1,8 @@
+# 文本文件在仓库中一律以 LF 保存，与克隆者的 core.autocrlf 设置无关（项目同时支持 Windows 与 Linux）；
+# 二进制文件（如截图）由 Git 自动识别，不做转换。
+* text=auto
+
+# 容器参考文件在 Windows 的工作副本中也保持 LF，避免回车符混入 Dockerfile 与 YAML
+Dockerfile* text eol=lf
+deploy/* text eol=lf
+*.sh text eol=lf

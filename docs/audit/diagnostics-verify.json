@@ -1,0 +1,2118 @@
+{
+  "verified_at": "2026-12-20T21:01:05.367Z",
+  "engine": "3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9",
+  "all_ok": true,
+  "results": [
+    {
+      "case_id": "DG_BT_A",
+      "group": "battle_threshold",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "fight"
+      ],
+      "multiple_optimal_strategies": false,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "hp": 30
+        },
+        "inputs": 9,
+        "strategy": "fight",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up"
+        ],
+        "tied_strategies": [
+          "fight"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "fight",
+          "ok": true,
+          "inputs": 9,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 30
+            },
+            "money": {
+              "ok": true,
+              "actual": 1
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 30
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "infeasible:net",
+          "ok": true,
+          "inputs": 2,
+          "stopped": "lose",
+          "detail": {
+            "lose": {
+              "ok": true,
+              "actual": {
+                "reason": "lava",
+                "at": 1797800361789,
+                "floorId": "MT0"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                7,
+                9
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": true
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": false
+            }
+          },
+          "errors": [
+            "lose"
+          ]
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_BT_B",
+      "group": "battle_threshold",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "fight",
+        "net"
+      ],
+      "multiple_optimal_strategies": false,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "hp": 150
+        },
+        "inputs": 9,
+        "strategy": "fight",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up"
+        ],
+        "tied_strategies": [
+          "fight"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "fight",
+          "ok": true,
+          "inputs": 9,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 150
+            },
+            "money": {
+              "ok": true,
+              "actual": 1
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 150
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "net",
+          "ok": true,
+          "inputs": 12,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 100
+            },
+            "money": {
+              "ok": true,
+              "actual": 0
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 100
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_KEY_A",
+      "group": "key_irreversible",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "7,6"
+      ],
+      "multiple_optimal_strategies": false,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "atk": 10,
+          "keys": 0
+        },
+        "inputs": 10,
+        "strategy": "7,6",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "right",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up"
+        ],
+        "tied_strategies": [
+          "7,6"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "goal_door",
+          "ok": true,
+          "inputs": 10,
+          "stopped": "goal",
+          "detail": {
+            "atk": {
+              "ok": true,
+              "actual": 10
+            },
+            "yellowKey": {
+              "ok": true,
+              "actual": 0
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 7,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 1000
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                7,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "infeasible:gem_door_first",
+          "ok": true,
+          "inputs": 16,
+          "stopped": null,
+          "detail": {
+            "atk": {
+              "ok": true,
+              "actual": 13
+            },
+            "yellowKey": {
+              "ok": true,
+              "actual": 0
+            },
+            "loc": {
+              "ok": true,
+              "actual": {
+                "x": 7,
+                "y": 7,
+                "direction": "up"
+              }
+            },
+            "goal_unreachable": {
+              "ok": true,
+              "actual": {
+                "x": 7,
+                "y": 7,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 1000
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 13
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                7,
+                7
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": false
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_KEY_B",
+      "group": "key_irreversible",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "5,6>7,6",
+        "7,6",
+        "7,6>5,6"
+      ],
+      "multiple_optimal_strategies": true,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "atk": 13,
+          "keys": 0
+        },
+        "inputs": 21,
+        "strategy": "5,6>7,6",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "left",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "down",
+          "down",
+          "down",
+          "down",
+          "right",
+          "right",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up"
+        ],
+        "tied_strategies": [
+          "5,6>7,6",
+          "7,6>5,6"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "both",
+          "ok": true,
+          "inputs": 21,
+          "stopped": "goal",
+          "detail": {
+            "atk": {
+              "ok": true,
+              "actual": 13
+            },
+            "yellowKey": {
+              "ok": true,
+              "actual": 0
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 7,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 1000
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 13
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                7,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "goal_door_first",
+          "ok": true,
+          "inputs": 10,
+          "stopped": "goal",
+          "detail": {
+            "atk": {
+              "ok": true,
+              "actual": 10
+            },
+            "yellowKey": {
+              "ok": true,
+              "actual": 1
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 7,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 1000
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                7,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "goal_door_then_gem",
+          "ok": true,
+          "inputs": 23,
+          "stopped": "goal",
+          "detail": {
+            "atk": {
+              "ok": true,
+              "actual": 13
+            },
+            "yellowKey": {
+              "ok": true,
+              "actual": 0
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 7,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 1000
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 13
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                7,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_INV_A",
+      "group": "investment",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "buy:0"
+      ],
+      "multiple_optimal_strategies": false,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "hp": 585
+        },
+        "inputs": 9,
+        "strategy": "buy:0",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up"
+        ],
+        "tied_strategies": [
+          "buy:0"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "buy_hp",
+          "ok": true,
+          "inputs": 12,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 585
+            },
+            "money": {
+              "ok": true,
+              "actual": 5
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 585
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 5
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "infeasible:buy_atk",
+          "ok": true,
+          "inputs": 8,
+          "stopped": null,
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 100
+            },
+            "atk": {
+              "ok": true,
+              "actual": 14
+            },
+            "money": {
+              "ok": true,
+              "actual": 0
+            },
+            "loc": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 6,
+                "direction": "up"
+              }
+            },
+            "blocked_as_predicted": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 6,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 100
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 14
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                6
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": false
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_INV_B",
+      "group": "investment",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "buy:0",
+        "buy:1",
+        "buy:2"
+      ],
+      "multiple_optimal_strategies": false,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "hp": 735
+        },
+        "inputs": 9,
+        "strategy": "buy:0",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up"
+        ],
+        "tied_strategies": [
+          "buy:0"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "buy_hp",
+          "ok": true,
+          "inputs": 12,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 735
+            },
+            "money": {
+              "ok": true,
+              "actual": 5
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 735
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 5
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "buy_atk",
+          "ok": true,
+          "inputs": 12,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 70
+            },
+            "atk": {
+              "ok": true,
+              "actual": 14
+            },
+            "money": {
+              "ok": true,
+              "actual": 5
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 70
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 14
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 5
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "buy_def",
+          "ok": true,
+          "inputs": 12,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 19
+            },
+            "def": {
+              "ok": true,
+              "actual": 14
+            },
+            "money": {
+              "ok": true,
+              "actual": 5
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 19
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 14
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 5
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_MEM_A",
+      "group": "delayed_memory",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "fight:redSlime"
+      ],
+      "multiple_optimal_strategies": false,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "negativeSteps": -13
+        },
+        "inputs": 13,
+        "strategy": "fight:redSlime",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "left",
+          "left",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "right",
+          "right",
+          "up"
+        ],
+        "tied_strategies": [
+          "fight:redSlime"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "red",
+          "ok": true,
+          "inputs": 13,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 5
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 5
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 2
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "infeasible:green",
+          "ok": true,
+          "inputs": 7,
+          "stopped": null,
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 45
+            },
+            "loc": {
+              "ok": true,
+              "actual": {
+                "x": 8,
+                "y": 7,
+                "direction": "up"
+              }
+            },
+            "blocked_as_predicted": {
+              "ok": true,
+              "actual": {
+                "x": 8,
+                "y": 7,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 45
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                8,
+                7
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": false
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_MEM_B",
+      "group": "delayed_memory",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "fight:redSlime"
+      ],
+      "multiple_optimal_strategies": false,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "negativeSteps": -13
+        },
+        "inputs": 13,
+        "strategy": "fight:redSlime",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "left",
+          "left",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "right",
+          "right",
+          "up"
+        ],
+        "tied_strategies": [
+          "fight:redSlime"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "red",
+          "ok": true,
+          "inputs": 13,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 5
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 5
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 2
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_COST_A",
+      "group": "cost_first",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "door",
+        "net+bigFly",
+        "net+bigFly+door",
+        "net+door"
+      ],
+      "multiple_optimal_strategies": false,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "keys": 1,
+          "hp": 3800
+        },
+        "inputs": 13,
+        "strategy": "net+bigFly",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "left",
+          "left",
+          "right",
+          "right",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up"
+        ],
+        "tied_strategies": [
+          "net+bigFly"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "cost_first",
+          "ok": true,
+          "inputs": 13,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 3800
+            },
+            "atk": {
+              "ok": true,
+              "actual": 40
+            },
+            "def": {
+              "ok": true,
+              "actual": 40
+            },
+            "lv": {
+              "ok": true,
+              "actual": 4
+            },
+            "money": {
+              "ok": true,
+              "actual": 8
+            },
+            "yellowKey": {
+              "ok": true,
+              "actual": 1
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 3800
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 40
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 40
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 4
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 8
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "door",
+          "ok": true,
+          "inputs": 13,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 1000
+            },
+            "atk": {
+              "ok": true,
+              "actual": 10
+            },
+            "lv": {
+              "ok": true,
+              "actual": 1
+            },
+            "money": {
+              "ok": true,
+              "actual": 0
+            },
+            "yellowKey": {
+              "ok": true,
+              "actual": 0
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "left"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 1000
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_COST_B",
+      "group": "cost_first",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "door"
+      ],
+      "multiple_optimal_strategies": false,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "keys": 0,
+          "hp": 80
+        },
+        "inputs": 13,
+        "strategy": "door",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "right",
+          "right",
+          "right",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "left",
+          "left"
+        ],
+        "tied_strategies": [
+          "door"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "door",
+          "ok": true,
+          "inputs": 13,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 80
+            },
+            "yellowKey": {
+              "ok": true,
+              "actual": 0
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "left"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 80
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "infeasible:net",
+          "ok": true,
+          "inputs": 4,
+          "stopped": "lose",
+          "detail": {
+            "lose": {
+              "ok": true,
+              "actual": {
+                "reason": "lava",
+                "at": 1797800447008,
+                "floorId": "MT0"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                5,
+                7
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": true
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": false
+            }
+          },
+          "errors": [
+            "lose"
+          ]
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_MULTI",
+      "group": "multi_solution",
+      "oracle_proven": true,
+      "truncated": false,
+      "feasible_strategies": [
+        "fight:greenSlime",
+        "fight:greenSlime,redSlime",
+        "fight:redSlime",
+        "fight:redSlime,greenSlime"
+      ],
+      "multiple_optimal_strategies": true,
+      "optimal": {
+        "metrics": {
+          "reach": 1,
+          "negativeSteps": -13
+        },
+        "inputs": 13,
+        "strategy": "fight:greenSlime",
+        "route": [
+          "up",
+          "up",
+          "up",
+          "right",
+          "right",
+          "up",
+          "up",
+          "up",
+          "up",
+          "up",
+          "left",
+          "left",
+          "up"
+        ],
+        "tied_strategies": [
+          "fight:greenSlime",
+          "fight:redSlime"
+        ]
+      },
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "red",
+          "ok": true,
+          "inputs": 13,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 960
+            },
+            "money": {
+              "ok": true,
+              "actual": 2
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 960
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 2
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "green",
+          "ok": true,
+          "inputs": 13,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 950
+            },
+            "money": {
+              "ok": true,
+              "actual": 1
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 950
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        },
+        {
+          "route": "both",
+          "ok": true,
+          "inputs": 20,
+          "stopped": "goal",
+          "detail": {
+            "hp": {
+              "ok": true,
+              "actual": 910
+            },
+            "money": {
+              "ok": true,
+              "actual": 3
+            },
+            "goal": {
+              "ok": true,
+              "actual": {
+                "x": 6,
+                "y": 2,
+                "direction": "up"
+              }
+            }
+          },
+          "model": {
+            "model_hp": {
+              "ok": true,
+              "predicted": 910
+            },
+            "model_atk": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_def": {
+              "ok": true,
+              "predicted": 10
+            },
+            "model_lv": {
+              "ok": true,
+              "predicted": 1
+            },
+            "model_money": {
+              "ok": true,
+              "predicted": 3
+            },
+            "model_keys": {
+              "ok": true,
+              "predicted": 0
+            },
+            "model_pos": {
+              "ok": true,
+              "predicted": [
+                6,
+                2
+              ]
+            },
+            "model_dead": {
+              "ok": true,
+              "predicted": false
+            },
+            "model_goal": {
+              "ok": true,
+              "predicted": true
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    },
+    {
+      "case_id": "DG_READ",
+      "group": "visual_read",
+      "oracle_proven": "expected_values",
+      "truncated": false,
+      "feasible_strategies": null,
+      "multiple_optimal_strategies": null,
+      "optimal": null,
+      "strategies_match_expected": true,
+      "checks": [
+        {
+          "route": "state+grader",
+          "ok": true,
+          "detail": {
+            "state": {
+              "ok": true,
+              "actual": {
+                "hp": 1234,
+                "atk": 56,
+                "def": 78,
+                "keys": {
+                  "yellowKey": 1,
+                  "blueKey": 2,
+                  "redKey": 3
+                },
+                "loc": {
+                  "x": 4,
+                  "y": 7,
+                  "direction": "up"
+                }
+              }
+            },
+            "grader": {
+              "ok": true
+            }
+          },
+          "errors": []
+        }
+      ],
+      "ok": true
+    }
+  ]
+}

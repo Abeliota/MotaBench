@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "motabench/protocol/v1/action-request.json",
+  "title": "MotaBench v1 动作请求（POST /v1/actions）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["request_id", "expected_state_version", "action"],
+  "properties": {
+    "request_id": { "type": "string", "minLength": 8, "maxLength": 128, "description": "考生生成的唯一请求标识；同一标识重试不会重复执行或重复扣预算" },
+    "expected_state_version": { "type": "integer", "minimum": 0, "description": "最近一次观测中的 state_version；不一致则返回 409 stale_state" },
+    "run_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "可选的会话标识：必须与考生令牌所属对局一致，否则返回 400 invalid_request 且不执行" },
+    "action": { "$ref": "#/$defs/action" }
+  },
+  "$defs": {
+    "direction": { "type": "string", "enum": ["up", "down", "left", "right"] },
+    "key": { "type": "string", "enum": ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown", "Enter", "Space", "Escape", "KeyC", "KeyX", "KeyG", "KeyT", "KeyK", "KeyZ", "KeyH", "KeyE", "Digit1", "Digit2", "Digit3", "PageUp", "PageDown"] },
+    "cell": { "type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": { "x": { "type": "integer", "minimum": 0, "maximum": 12 }, "y": { "type": "integer", "minimum": 0, "maximum": 12 } } },
+    "action": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["type", "direction"], "properties": { "type": { "const": "move" }, "direction": { "$ref": "#/$defs/direction" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "confirm" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "cancel" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "key"], "properties": { "type": { "const": "key" }, "key": { "$ref": "#/$defs/key" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "x", "y"], "properties": { "type": { "const": "click" }, "x": { "type": "integer", "minimum": 0, "maximum": 12 }, "y": { "type": "integer", "minimum": 0, "maximum": 12 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "x", "y"], "properties": { "type": { "const": "teleport" }, "x": { "type": "integer", "minimum": 0, "maximum": 12 }, "y": { "type": "integer", "minimum": 0, "maximum": 12 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "index"], "properties": { "type": { "const": "choose" }, "index": { "type": "integer", "minimum": 0 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "index"], "properties": { "type": { "const": "buy" }, "index": { "type": "integer", "minimum": 0 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "floor_id"], "properties": { "type": { "const": "fly" }, "floor_id": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "item_id"], "properties": { "type": { "const": "use_item" }, "item_id": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": { "type": { "const": "answer" }, "value": { "type": "object", "description": "诊断题作答内容；字段由题目说明规定" } } }
+      ]
+    }
+  }
+}

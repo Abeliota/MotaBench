@@ -1,0 +1,50 @@
+{
+  "schema": "motabench.budgets/1",
+  "description": "pilot-v1 是工程试运行预算：数值来自本机自检与标定脚本（scripts/calibrate-budget.mjs，结果见 docs/audit/budget-calibration.json），用于让整套流程跑通并初步比较，不是经过验证的论文公平预算。正式实验前应按目标模型/Agent 的实际消耗重新校准（可用 MOTABENCH_BUDGET_FILE 指向替代预算表），每局 manifest 会记录实际使用的 profile 数值。",
+  "units": {
+    "atomic_input": "一次进入引擎输入处理函数的最小输入：一次按键（按下+抬起）、一次界面点击、或一次原版合法瞬移（计 1 次，另以 teleports 单独计数）。撞怪/撞门只触发事件、不位移，各算 1 次；随后走进空出的格子再算 1 次。",
+    "request": "考生端发起的一次 HTTP 请求（含观测、状态、能力查询与工具调用）。",
+    "invalid_request": "被服务端以 4xx 拒绝、且未执行任何原子输入的请求（动作不合法、陈旧状态、参数错误）。重复传输的同一 request_id 不计。",
+    "sim_atomic_input": "在模拟分支中实际执行的原子输入数量。",
+    "wall_time": "端到端墙钟时间，从首次观测可用起算，到终局为止；包含思考等待、工具运行与代码执行；不包含安装下载与已记录的平台故障停机。"
+  },
+  "limits_rule": "把某项计数恰好推到上限的那次请求仍被执行，对局随之以 budget_exhausted 结束；之后的请求被拒绝。无效请求预算在返回触发耗尽的 4xx 之后结束对局。",
+  "defaults": {
+    "checkpoint_every_inputs": 25,
+    "interruption_policy": "exclude_recorded_downtime",
+    "replay_timeout_sec": 1800,
+    "max_body_bytes": 2097152
+  },
+  "profiles": {
+    "pilot-v1": {
+      "max_atomic_inputs": 8000,
+      "max_requests": 40000,
+      "max_invalid_requests": 400,
+      "max_wall_time_sec": 14400,
+      "max_tool_calls": 4000,
+      "max_sim_atomic_inputs": 60000,
+      "max_sim_depth": 300,
+      "max_sim_branches": 64,
+      "max_sim_branch_ttl_sec": 900,
+      "max_code_runs": 300,
+      "code_wall_time_sec_per_run": 120,
+      "code_total_wall_time_sec": 3600,
+      "code_memory_mb": 1024,
+      "rationale": {
+        "max_atomic_inputs": "标定：开局剧情需 18 次确认，从开局走到 1 层并取手册约 30 个输入；人类通关路线估计 2000–4000 步（含对话与撞怪/撞门的额外输入，尚未用完整通关参考轨迹校准）。取估计上限的 2 倍。",
+        "max_requests": "约为原子输入预算的 5 倍：允许每个动作前后各一次观测并有富余的状态/能力查询。",
+        "max_invalid_requests": "约为原子输入预算的 5%：足以容忍正常的探索性错误，但阻止用空操作刷请求。",
+        "max_wall_time_sec": "标定（Windows，i7-11700KF，无头 Chromium）：真实行走一次输入的引擎内时长约 150 ms，HTTP 往返均值约 172 ms（visual 含截图约 200 ms），p95 约 240–266 ms；8000 个输入的纯往返约 0.6 小时、纯引擎约 20 分钟。4 小时 = 纯往返的约 6.8 倍：按 3000 个输入估计，平均每个输入约 4.8 秒可用于模型思考，属于工程试运行值，需按模型重新标定。",
+        "max_tool_calls": "标定：伤害工具约 0.2–0.3 s/次，3 步模拟约 0.7 s/次（约 0.23 s/步）。4000 次调用约占 20–30 分钟墙钟。",
+        "max_sim_atomic_inputs": "约为真实输入预算的 7.5 倍，允许在 tool 模式下做局部前瞻而不至于无限模拟；按 0.23 s/步约 3.8 小时上限（实际受墙钟约束）。",
+        "max_sim_depth": "单次模拟最多 300 步：足以覆盖一层的局部规划。",
+        "max_sim_branches": "同时保留的分支上限 64 个，超过时需先 release_branch。",
+        "max_sim_branch_ttl_sec": "分支 15 分钟未使用即回收，避免长期占用模拟页面。",
+        "max_code_runs": "300 次运行；标定每次空运行约 0.3 s（进程启动 + RPC）。",
+        "code_wall_time_sec_per_run": "单次运行 120 s 墙钟；超时即终止并记为 timeout。",
+        "code_total_wall_time_sec": "所有代码运行合计 1 小时墙钟。",
+        "code_memory_mb": "V8 堆上限 1024 MB（Node 权限模型下不是进程 RSS 上限）。"
+      }
+    }
+  }
+}

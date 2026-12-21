@@ -1,0 +1,216 @@
+{
+  "schema": "motabench.game-source-audit/1",
+  "generated_at": "2026-12-20T20:45:59.809Z",
+  "upstream": {
+    "repo": "https://github.com/arcxingye/MagicTower",
+    "commit": "3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9",
+    "git_tree": "0d51e9ff8c466459a79e5e920607acc5034def7c",
+    "tree_sha256": "e8955b416f23e129679be5cddcef4d9594f3d1eee083facb037967dc2ea98e8d"
+  },
+  "entry": {
+    "html": "index.html",
+    "html_script_tags": [
+      "main.js",
+      "libs/thirdparty/mid.min.js"
+    ],
+    "main_js": "main.js",
+    "useCompress": true,
+    "game_version": "1.4.2",
+    "loadList": [
+      "items",
+      "icons",
+      "maps",
+      "enemys",
+      "events",
+      "data",
+      "ui",
+      "core"
+    ],
+    "floorIds": [
+      "MT0",
+      "MT1",
+      "MT2",
+      "MT3",
+      "MT4",
+      "MT5",
+      "MT6",
+      "MT7",
+      "MT8",
+      "MT9",
+      "MT10",
+      "MT11",
+      "MT12",
+      "MT13",
+      "MT14",
+      "MT15",
+      "MT16",
+      "MT17",
+      "MT18",
+      "MT19",
+      "MT20",
+      "MT21",
+      "MT22",
+      "MT23D",
+      "MT23L",
+      "MT23R",
+      "MT24"
+    ],
+    "executed_modules": [
+      "libs/items.min.js",
+      "libs/icons.min.js",
+      "libs/maps.min.js",
+      "libs/enemys.min.js",
+      "libs/events.min.js",
+      "libs/data.min.js",
+      "libs/ui.min.js",
+      "libs/core.min.js"
+    ],
+    "executed_floors": [
+      "libs/floors.min.js"
+    ]
+  },
+  "files": {
+    "index.html": "32e4092ad0ec8224f699dfa5751da49f1fb067030143adb2baa2c3afca6f718c",
+    "main.js": "15c8d94b97b5207648772c65a8af3f084b09db505ee0e4332099a3556d90f58a",
+    "styles.css": "ed21c32c8c3f47516486d83c5a364fab0ac613a03059a8a51a1bdbbc33169407",
+    "libs/items.min.js": "18245cfd81061b8c69de536660d02a4d4bb4f7c1f7fd4607f635ecef9fae7c35",
+    "libs/icons.min.js": "3f2000bf43c7a2a6aaba32c2fc6f875e896c28bb16df018048bfc26febbdaa13",
+    "libs/maps.min.js": "55a5ccaf4723e687a81aec00c5984ea790ce540bd7e0d3f5b5588d9f5c6fe6c0",
+    "libs/enemys.min.js": "7721de88859d46bea2631c0a24ea5f3eea93343e5041dd2285f5b007c2d37fa1",
+    "libs/events.min.js": "d2d8cc46d8877eb69d704330a0f448b89f554bbea7ff5740254e6778bb58736d",
+    "libs/data.min.js": "3b5730529c18d67775c248df283e5c8a18daf46a83ed8b0a5ead345fe9df2fb7",
+    "libs/ui.min.js": "ae79565f9f2b7b0fcc5be50bbf0c64018c059699ff0d8881cb1fc3d7794d7bac",
+    "libs/core.min.js": "2e3fa3e36db88902cf2de65cfc250d95644773688f67734f9e2fdc1000167632",
+    "libs/floors.min.js": "54e6e7ebc80562e4801c4386fdd6f8baacc34ecd757050ac99a9396f970debe5",
+    "libs/thirdparty/mid.min.js": "aa3f670ea76da6f6ecf1020651c977771560a3bd6c5ddd44fe36e766b69d7a0b"
+  },
+  "equivalence": {
+    "libs/items.js": {
+      "compared_with": "libs/items.min.js",
+      "source_statements": 8,
+      "min_statements": 8,
+      "matched": 8,
+      "mismatched": [],
+      "status": "equivalent",
+      "undocumented_mismatched": [],
+      "known_mismatched": []
+    },
+    "libs/icons.js": {
+      "compared_with": "libs/icons.min.js",
+      "source_statements": 4,
+      "min_statements": 4,
+      "matched": 4,
+      "mismatched": [],
+      "status": "equivalent",
+      "undocumented_mismatched": [],
+      "known_mismatched": []
+    },
+    "libs/maps.js": {
+      "compared_with": "libs/maps.min.js",
+      "source_statements": 12,
+      "min_statements": 12,
+      "matched": 12,
+      "mismatched": [],
+      "status": "equivalent",
+      "undocumented_mismatched": [],
+      "known_mismatched": []
+    },
+    "libs/enemys.js": {
+      "compared_with": "libs/enemys.min.js",
+      "source_statements": 15,
+      "min_statements": 15,
+      "matched": 15,
+      "mismatched": [],
+      "status": "equivalent",
+      "undocumented_mismatched": [],
+      "known_mismatched": []
+    },
+    "libs/events.js": {
+      "compared_with": "libs/events.min.js",
+      "source_statements": 80,
+      "min_statements": 80,
+      "matched": 79,
+      "mismatched": [
+        {
+          "index": 11,
+          "label": "events.prototype.doAction",
+          "missingIn": null,
+          "diff": {
+            "position": 85077,
+            "source": "teral\",\"value\":\"input\",\"regex\":null},\"consequent\":[{\"type\":\"BlockStatement\",\"body\":[{\"type\":\"VariableDeclaration\",\"decla",
+            "min": "teral\",\"value\":\"input\",\"regex\":null},\"consequent\":[{\"type\":\"VariableDeclaration\",\"declarations\":[{\"type\":\"VariableDeclar"
+          }
+        }
+      ],
+      "status": "equivalent_except_known",
+      "undocumented_mismatched": [],
+      "known_mismatched": [
+        "events.prototype.doAction"
+      ]
+    },
+    "libs/data.js": {
+      "compared_with": "libs/data.min.js",
+      "source_statements": 4,
+      "min_statements": 4,
+      "matched": 4,
+      "mismatched": [],
+      "status": "equivalent",
+      "undocumented_mismatched": [],
+      "known_mismatched": []
+    },
+    "libs/ui.js": {
+      "compared_with": "libs/ui.min.js",
+      "source_statements": 27,
+      "min_statements": 27,
+      "matched": 27,
+      "mismatched": [],
+      "status": "equivalent",
+      "undocumented_mismatched": [],
+      "known_mismatched": []
+    },
+    "libs/core.js": {
+      "compared_with": "libs/core.min.js",
+      "source_statements": 172,
+      "min_statements": 172,
+      "matched": 172,
+      "mismatched": [],
+      "status": "equivalent",
+      "undocumented_mismatched": [],
+      "known_mismatched": []
+    },
+    "libs/floors/*.js (floorIds order)": {
+      "compared_with": "libs/floors.min.js",
+      "source_statements": 27,
+      "min_statements": 27,
+      "matched": 27,
+      "mismatched": [],
+      "status": "equivalent",
+      "undocumented_mismatched": [],
+      "known_mismatched": [],
+      "unloaded_floor_files": [
+        "sample0.js",
+        "sample1.js",
+        "sample2.js"
+      ]
+    }
+  },
+  "known_differences": [
+    {
+      "file": "libs/events.js",
+      "label": "events.prototype.doAction",
+      "kind": "trailing_break_added_by_minifier",
+      "location": "switch (data.type) case \"input\"",
+      "source_behavior": "case \"input\" 末尾没有 break：执行 this.doAction() 后落入下一个 case \"if\"，对 input 事件不存在的 data.condition（undefined）调用 core.calValue，抛出 TypeError；该异常被 main.js 中键盘/鼠标处理函数的 try/catch 吞掉。",
+      "min_behavior": "压缩版在 this.doAction() 之后补了 break;，不再落入 case \"if\"，因此不会抛出该异常。",
+      "impact": "无。type:\"input\" 事件在本塔 27 个楼层（libs/floors.min.js）中出现 0 次，该分支在本游戏中不可达。即便可达，doAction 已在落入前完成下一步事件处理，差异仅为一个被吞掉的异常。",
+      "verified_at": "2026-12-21"
+    }
+  ],
+  "summary": {
+    "units_total": 9,
+    "units_fully_equivalent": 8,
+    "units_with_known_differences": 1,
+    "undocumented_differences": 0,
+    "status": "pass"
+  }
+}
