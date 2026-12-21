@@ -48,7 +48,7 @@ const USAGE = `MotaBench CLI（v${version()}）
 `;
 
 function version() {
-  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '0.1.0'; }
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '0.1.1'; }
 }
 
 function parseArgs(argv) {
@@ -117,7 +117,7 @@ async function doctor({ json }) {
     const { validateActionRequest, validateError, validateReport } = await load('src', 'protocol', 'validate.mjs');
     const okErr = validateError({ error: { code: 'x', message: 'y', details: null, retryable: false } });
     const okAct = validateActionRequest({ request_id: 'doctor-check-0001', expected_state_version: 0, action: { type: 'move', direction: 'up' } });
-    const okReport = validateReport({ schema: 'motabench.report/1' });
+    const okReport = validateReport({ schema: 'motabench.report/2' });
     add('json schemas compile (ajv 2020-12)', okErr === true && okAct.ok ? 'pass' : 'warn', `action-request ${okAct.ok ? 'ok' : okAct.errors}; error ${okErr === true ? 'ok' : 'n/a'}; report minimal ${okReport.ok ? 'ok' : 'rejected as expected for incomplete report'}`);
   } catch (e) { add('json schemas compile (ajv 2020-12)', 'fail', e.message); }
   // 4. 游戏资源

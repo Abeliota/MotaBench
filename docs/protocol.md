@@ -1,6 +1,6 @@
 # 评测协议 v1（HTTP/JSON）
 
-- 协议版本：`1`（`GET /v1` 返回 `protocol_version`）；评测版本 `0.1.0`
+- 协议版本：`1`（`GET /v1` 返回 `protocol_version`）；评测版本 `0.1.1`（v0.1.1 的变化：考生响应按模式统一裁剪、模拟器按局隔离与失败计费、断点恢复一致性、报告口径 `/2`；协议版本不变，字段只增不删，见第 11 节）
 - Schema（JSON Schema 2020-12，机器可校验）：`schemas/action-request.schema.json`、`schemas/error.schema.json`、`schemas/report.schema.json`
 - 所有请求与响应均为 UTF-8 JSON（文件上传除外）；服务端最大请求体 2 MiB
 - 两种令牌完全分离：**控制方令牌**（创建/管理/导出/回放）与**考生令牌**（每局一个）。任一令牌不能用于另一类接口（401）
@@ -52,7 +52,7 @@ POST /v1/admin/runs
 → 201 { "run_id", "candidate_token", "mode", "objective", "case_id", "state_version", "state", "observation", "task", "instructions_url" }
 ```
 
-`task` 仅诊断题有：`{ case_id, version, instructions, scoring }`——题目的规则、允许信息与评分规则，**不含** oracle、期望值与参考路线。
+`task` 仅诊断题有：`{ case_id, version, instructions, scoring }`——题目的规则与**候选评分口径**（通过条件与并列时的指标顺序），**不含** oracle、期望值、参考路线与裁判说明（这些只在控制方接口与报告里，见 `docs/diagnostics.md`）。诊断题的 `allowed_action_types` 不含 `teleport`（见第 3 节）。
 
 ## 3. 动作请求
 
@@ -75,6 +75,13 @@ POST /v1/actions
 - 服务端按顺序处理同一局的请求（每局一个队列），响应顺序与处理顺序一致。
 - 连接被重置时的重试：服务端会把空闲的 keep-alive 连接保留 2 分钟；若客户端仍遇到连接层面的失败（如 `ECONNRESET`），对幂等请求用**同一个** `request_id` 重试即可（GET 请求也可直接重试）。`src/client.mjs` 与 `examples/minimal-client.mjs` 已内置这一重试。
 - 对局在本请求内结束时（胜利 / 死亡 / 诊断目标 / 预算耗尽），响应为 `finished: true` + `result`，`observation: null`；之后的请求返回 `409 run_finished`。
+- **响应内容按模式裁剪**（`src/protocol/public.mjs`，所有发往考生的数据都经过它）：
+  - visual 模式在游玩过程中只拿到截图与协议元数据：`observation` 只含 `format / state_version / screenshot / grid / remaining_budget`；`action_result` 只含 `inputs_planned / inputs_executed`；**没有**事件列表、资源差分、道具语义、剧情文字副本、内部标志。
+  - structured / tool / code 模式的 `action_result.events` 不含裁判与控制方的内部事件（计分状态捕获、裁判 `win` / `lose`、结局拦截、`flag_change`、控制方操作）；这些在轨迹与报告里完整保留。
+  - visual 模式的错误响应不包含依赖游戏状态的说明（例如"需要在界面打开时点击"会改为"动作在当前游戏状态下不适用"）与内部错误信息，避免用错误消息探测游戏状态；`details` 只保留协议字段。
+  - 对局结束后的 `result` 是裁判对已结束对局的判定，各模式一致（见第 9 节）。
+  - 验证：`tests/e2e/public-boundary.test.mjs` 经真实考生接口逐个检查完整响应（剧情、开门、拾取、各类错误、终局结果），并与该局轨迹里的剧情文字 / 道具 / 怪物 / 标志名交叉比对。
+- 诊断题的动作空间限定为 oracle 覆盖的范围（方向键移动与商店操作）：`teleport` 在诊断题中被拒绝为 `invalid_action`。经典主卷（`clear` / `native_score`）的瞬移不受影响。
 
 ### 动作类型（四种模式语义对齐；所有模式最终执行同样的原子输入）
 
@@ -139,16 +146,19 @@ POST /v1/tools/damage   { "request_id": "...", "args": { "enemy_id": "greenSlime
 
 ```json
 POST /v1/tools/simulate { "request_id": "...", "args": { "actions": [ { "type": "move", "direction": "right" }, ... ], "save_branch": true, "from": "b3|null" } }
-→ { "from": "current|b3", "branch_id": "b4|null", "atomic_inputs": 2, "truncated": null, "steps": [ { "action", "input", "category", "floor", "hero", "delta", "events", "tips" } ],
+→ { "from": "current|b3", "branch_id": "b4|null", "branch_saved": true, "atomic_inputs": 2, "truncated": null, "steps": [ { "action", "input", "category", "floor", "hero", "delta", "events", "tips" } ],
     "final": { "floor", "hero", "ui", "enemy_damage" }, "judge": { "win": false, "lose": false },
     "explored_new_information": true, "explored_new_information_detail": { "info_events": 2, "note": "..." }, "real_state_version": 13, "budget_note": "..." }
 POST /v1/tools/release_branch { "request_id": "...", "args": { "branch_id": "b4" } } → { "released": "b4" }
 ```
 
-- 模拟在独立页面的状态副本中执行，**不触碰真实对局**（响应给出未变的 `real_state_version`）；起点只能是当前合法状态或已保存的分支。
-- 按实际执行的模拟原子输入计费；受 `max_sim_atomic_inputs`、`max_sim_depth`、`max_sim_branches` 约束。
+- 模拟在**本局专属**的模拟页（独立浏览器上下文）里执行，**不触碰真实对局**（响应给出未变的 `real_state_version`）；起点只能是当前合法状态或已保存的分支。每一局有自己的模拟页、分支表、上限与 TTL，辅助设置与诊断题楼层替换随局；不同局之间分支互不可见（跨局引用 → `404 branch_not_found`）。
+- `steps[].hero` 与 `final.hero` 是观测政策内的勇士状态（状态栏数值、钥匙、道具栏数量、坐标），与结构化观测的 `hero` 同形：不含剧情 flag、原生步数与引擎内部计数；`events` 不含 `flag_change`。
+- 按实际执行的模拟原子输入计费；受 `max_sim_atomic_inputs`、`max_sim_depth`、`max_sim_branches` 约束；达到上限时返回 `truncated`（不是错误），已执行部分照常计费。
+- 分支只在**自由移动、无界面**的边界保存：分支以死亡 / 胜利结束，或结束时仍有对话框 / 商店 / 菜单打开，都不能保存——响应仍是 200，但 `branch_saved: false` 并给出 `branch_error.code`（`terminal_state` / `ui_open` / `too_many_branches`）；已执行的模拟输入照常计费。原因是这些状态无法从快照忠实恢复（恢复会把界面静默变成自由状态）。
+- 失败的调用（HTTP 400）：**参数校验失败**（尚未执行任何模拟输入，例如第一个动作就不合法、起点不是自由状态）计为一次无效请求，不扣工具调用与模拟输入；**开始执行后失败**（前几个动作有效、后面的动作不合法）按已执行的模拟输入计费并计一次工具调用，`details.executed_atomic_inputs`、`details.failed_at_action_index`、`details.charged` 给出数量。两种情况都记入轨迹（`tool` 条目的 `status: failed`、`failure_kind`）。同一 `request_id` 的重试再次得到同一个错误，不重复执行、不重复计费。
 - 分支执行了交互事件（对话/选项/商店/换层/拾取/开门/战斗）时 `explored_new_information: true`，提示其中的信息可能不在起点观测中。
-- 模拟起点要求游戏处于自由状态；`simulate.actions` 中不允许的动作按 `invalid_action` 拒绝。
+- 验证：`tests/e2e/simulator.test.mjs`。
 
 ## 6. code 模式
 
@@ -181,10 +191,12 @@ POST /v1/abort  { "reason": "finished my plan", "claim": "可选：认为无解�
 | 400 | `invalid_tool` | 未知工具 | 否 |
 | 401 | `unauthorized` | 缺少或错误的令牌 | 否 |
 | 403 | `forbidden` | 本模式未授予该能力（如 structured 调用伤害工具、visual 查看地图） | 否 |
-| 404 | `not_found` / `run_not_found` / `branch_not_found` | 资源不存在 | 否 |
+| 404 | `not_found` / `run_not_found` / `branch_not_found` | 资源不存在（分支不存在、已过期或属于其他局） | 否 |
 | 409 | `stale_state` | `expected_state_version` 过期，未执行 | 是（重新观测后用新 `request_id`） |
+| 409 | `duplicate_request` | 该 `request_id` 在断点恢复之前已处理过，但首次响应已不可复原；不会再次执行 | 否（重新观测后用新 `request_id`） |
 | 409 | `run_finished` / `run_not_ready` / `invalid_state` | 对局状态不允许 | 否 |
 | 409 | `budget_exhausted` | 预算耗尽，对局已结束（`details.termination_reason`） | 否 |
+| 409 | `resume_incompatible` / `resume_failed` | 控制方恢复对局失败：规则 / 游戏树 / 协议版本不一致，或重放后的状态与历史不一致（后者该局以 `infrastructure_error` 结束） | 否 |
 | 413 | `too_large` | 超过 2 MiB | 否 |
 | 500 | `internal_error` / `engine_error` | 评测器内部错误 | 是（同一 `request_id` 重试安全） |
 
@@ -193,12 +205,18 @@ POST /v1/abort  { "reason": "finished my plan", "claim": "可选：认为无解�
 ```json
 { "cleared": true, "ending": "Normal End", "termination_reason": "win",
   "native_score": { "atk": 5000, "def": 6000, "total": 11000, "formula": "..." },
-  "true_final_hp": 1000, "display_score_hp": 11000, "final_stats": { ... },
+  "true_final_hp": 1000, "display_score_hp": 11000,
+  "final_stats": { "hp": 1000, "atk": 5000, "def": 6000, "mdef": 0, "lv": 1, "money": 0, "experience": 0, "keys": {...}, "loc": {...}, "floor_id": "MT24" },
+  "final_stats_source": "scoring_state",            // scoring_state（成功局：终局展示覆写之前的真实状态）| last_engine_state（未通关局）| unavailable
+  "final_stats_note": "...", "final_battle": { "enemy": "octopus", "damage": 0, "hp_before": 1000, "hp_after": 1000 },
+  "terminal_display_state": { "hp": 11000, "note": "..." },   // 引擎终局展示值（HP 字段被改写为 atk+def），仅作记录
+  "anomalies": [],                                   // 计分状态缺失 / 展示值不一致等异常提示
   "milestones_completed": 3, "highest_floor": { "number": 24, "floor_id": "MT24" },
-  "diagnostics": null | { "case_id", "group", "ability", "applicable", "solved", "optimality", "inputs_used", "move_inputs", "scoring" } }
+  "diagnostics": null | { "case_id", "group", "ability", "applicable", "solved", "optimality", "review_required", "inputs_used", "move_inputs", "scoring_rubric" } }
 ```
 
-诊断结果对考生只公开"是否通过 / 是否最优 / 自己的输入数"；oracle、期望值与参考路线只进入控制方的报告。
+- **真实最终资源**（`final_stats`）在成功局来自计分状态：终局脚本把 HP 字段改写为"攻击 + 防御"用于显示结局文字，这个展示值只出现在 `display_score_hp` / `terminal_display_state` 中，不会被当作真实 HP，也不会产生"回血"或改变战斗账本。未通关局的 `final_stats` 是引擎最后的真实状态。v0.1.0 的报告曾把成功局的 `final_stats.hp` 记为展示值（见第 11 节）。
+- 诊断结果对考生只公开"是否通过 / 是否最优（或需复核）/ 自己的输入数 / 评分口径"；oracle、期望值、参考路线与裁判说明只进入控制方的报告。`optimality` 取值：`optimal` / `feasible_suboptimal` / `not_solved` / `exceeds_reference`（指标超过参考最优值，`review_required: true`，需人工复核）/ `not_applicable`。
 
 ## 10. 按模式实际执行的权限（服务端检查，非仅文档）
 
@@ -210,3 +228,11 @@ POST /v1/abort  { "reason": "finished my plan", "claim": "可选：认为无解�
 | 工作区 / 代码执行 | ✗（403） | ✗（403） | ✗（403） | ✓ |
 
 对应测试：`tests/e2e/protocol.test.mjs`（"interface permissions are enforced per mode on the server"）。
+
+## 11. 断点恢复与 v0.1.1 的兼容性说明
+
+- **检查点**只在"自由移动、无界面"的输入边界保存快照（每 `checkpoint_every_inputs` 个输入一次；界面打开时推迟到下一个自由移动边界）。开局即在剧情对话中时先写一个 `fresh_start` 标记（`snapshot: null`），恢复时从全新开局重放全部输入。
+- **恢复**（`POST /v1/admin/runs/:id/resume`）：规则版本、游戏树、协议版本必须与创建时一致（否则 `409 resume_incompatible`）；预算与辅助设置按创建时冻结在 manifest 里的取值恢复——预算表之后被修改也不影响这一局，差异记录在恢复记录里（`report.time.resumed[].compat`）。恢复时从检查点快照（或全新开局）开始，用与正常执行**相同的输入分派**重放其后的原子输入，每一步核对状态哈希；任何一步出错或不一致，该局以 `infrastructure_error` 结束并返回 `409 resume_failed`，不会静默继续。
+- **重建**：检查点之后的服务端计数（请求、无效请求、工具调用、模拟输入、代码运行、RPC、工作区写入、自报用量）、已处理请求的去重表、里程碑、道具与账本都从"检查点计数 + 轨迹尾部"重建。检查点之后处理过的 `request_id` 再次发送时不会重复执行：最近 50 个请求返回保存的首次响应（`duplicate: true`），更早的返回 `409 duplicate_request`。
+- 验证：`tests/e2e/resume.test.mjs`（瞬移 / 工具 / 代码 / 观测 / 重复请求在检查点之后、对话中的检查点、恢复前预算表变化、状态校验失败）。
+- **报告口径 `/2`**：v0.1.1 的报告 `schema = motabench.report/2`，并带 `report_semantics.version = motabench.report-semantics/2`。与 `/1` 的差别：成功局的 `final_stats` / `resources.final` 取计分状态而不是展示值；`resources.ledger` 增加 `battle_count_with_hp_loss`、`hp_lost_in_battles`、`display_overrides`；`outcome` 增加 `final_stats_source`、`final_battle`、`terminal_display_state`、`anomalies`。`/1` 报告保留原样，聚合时排除并列出（不与 `/2` 混排）。

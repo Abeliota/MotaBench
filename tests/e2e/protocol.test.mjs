@@ -101,7 +101,7 @@ test('request budget: the request that reaches the limit is served and ends the 
   assert.ok(st.termination.budgets.some((b) => b.budget === 'max_requests'));
   const report = JSON.parse(await h.admin.getRunFileText(run.run_id, 'report.json'));
   assert.equal(report.termination.reason, 'budget_exhausted');
-  assert.equal(report.schema, 'motabench.report/1');
+  assert.equal(report.schema, 'motabench.report/2');
 });
 
 test('atomic input budget: the input that reaches the limit ends the run as budget_exhausted; later actions are refused', async () => {

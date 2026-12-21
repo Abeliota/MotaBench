@@ -1,10 +1,12 @@
-# MotaBench v0.1
+# MotaBench v0.1.1
 
 **MotaBench: Evaluating Long-Horizon Planning and Resource Management in Large Language Model Agents**
 
 MotaBench 把固定版本的《24 层魔塔》（arcxingye/MagicTower，HTML5 复刻版 v1.4.2）包成一个可复现、可审计的评测环境：评测器持有游戏引擎与裁判，被测 Agent 只能通过版本化的 HTTP/JSON 接口观察与行动；每局产出可回放核对的轨迹、预算用量与报告，并附一组经过引擎交叉验证的诊断题。
 
-> 当前版本的验证范围：只在 **Windows 11 + Node 26.13 + 固定 Chromium 161** 上实际运行验证（见 [docs/verification.md](docs/verification.md)）。Linux/macOS、Docker 后端、真实模型参加的正式测评**尚未实机验证**。完整 24 层的合法通关参考轨迹**尚未具备**，因此"通关"相关验收以局部胜利测试代替。
+> 当前版本的验证范围：只在 **Windows 11 + Node 26.13 + 固定 Chromium 161** 上实际运行验证（见 [docs/verification.md](docs/verification.md)）。Linux/macOS、Docker 后端、非开发者 Agent 的正式测评**尚未实机验证**。完整 24 层的合法通关参考轨迹**尚未具备**，因此"通关"相关验收以局部胜利测试代替。
+>
+> v0.1.1 相对 v0.1.0 的变化：修正成功局"真实最终资源"与"展示状态"的混用（报告口径升为 `motabench.report/2`）；考生响应按模式统一裁剪；模拟器按局隔离、分支只在可忠实恢复的状态保存、失败的调用按已执行量计费；断点恢复在状态校验通过后才继续；诊断题的公开评分口径去掉路线提示；新增自包含的[考生启动包](candidate-kit/README.md)；完成一次[真实模型试跑](docs/first-trial.md)（开发者 Agent、开发条件）。逐项修复与验证见 [docs/verification.md](docs/verification.md) 第 3 节。
 
 ## 1. 它做什么
 
@@ -12,8 +14,8 @@ MotaBench 把固定版本的《24 层魔塔》（arcxingye/MagicTower，HTML5 �
 | --- | --- |
 | 游戏适配层 | 在无头 Chromium 中加载固定提交的引擎（逐文件 sha256 锁定），把按键/点击/瞬移作为原子输入送入原版输入处理函数，等待引擎稳定后结算；记录事件账本、捕获终局状态 |
 | 观测与权限层 | 四种模式共享同一权威状态来源，只在"能看到什么 / 能调用什么"上不同；权限在服务端逐请求实际检查 |
-| 会话与预算 | 每局独立 run_id、浏览器上下文、目录、令牌；请求/原子输入/无效请求/工具/模拟/代码/墙钟分别计数；断点恢复保持同一 run_id 与累计预算 |
-| 裁判 | 正式胜利 = 上游 MT24 的官方胜利事件；原版分数 = 终局攻击 + 防御；真实终局 HP 在终局脚本覆写前单独保存；版本化里程碑与资源账本 |
+| 会话与预算 | 每局独立 run_id、浏览器上下文、目录、令牌；请求/原子输入/无效请求/工具/模拟/代码/墙钟分别计数；断点恢复保持同一 run_id 与累计预算，并在逐步核对状态后才继续 |
+| 裁判 | 正式胜利 = 上游 MT24 的官方胜利事件；原版分数 = 终局攻击 + 防御；真实最终资源在终局脚本覆写 HP 之前单独保存（报告口径 `/2`）；版本化里程碑与资源账本 |
 | 记录与回放 | manifest.json / trajectory.jsonl / report.json / report.md / 截图；在全新浏览器上下文重放原子输入并逐步核对状态哈希 |
 | 公共客户端层 | 零依赖 HTTP 客户端库、单文件最小客户端、薄 CLI；不依赖任何模型 SDK |
 | 诊断层 | 5 组配对题（10 实例）+ 1 个多解等价实例 + 1 个截图读取题（共 12 题）；oracle 为纯模型穷举 + 真实引擎交叉验证 |
@@ -61,9 +63,9 @@ macOS：步骤相同，但**本版本未在 macOS 上验证**。
 ```bat
 :: 0) 自检（无需任何模型凭据）
 npm run selftest                      :: 约 1 分钟：四种模式 + 协议语义 + 1 道诊断题 + 回放
-npm run selftest -- --full            :: 约 3 分钟：全部诊断题经公开协议走参考路线 + oracle 引擎交叉验证
-npm test                              :: 77 个单元测试
-npm run test:e2e                      :: 37 个端到端测试（真实浏览器与引擎，约 4 分钟）
+npm run selftest -- --full            :: 约 4 分钟：全部诊断题经公开协议走参考路线 + oracle 引擎交叉验证
+npm test                              :: 84 个单元测试
+npm run test:e2e                      :: 58 个端到端测试（真实浏览器与引擎，约 8 分钟）
 npm run test:cli                      :: 43 项 CLI 全流程检查：启动真实服务走完创建 → 动作 → 导出 → 回放（约 3 分钟）
 :: 1) 启动评测服务（终端 1）
 npm run serve -- --port 8787 --runs-dir runs
@@ -90,46 +92,53 @@ node bin/motabench.mjs replay <run_id>
 node bin/motabench.mjs aggregate runs --out exports\summary.md --json exports\summary.json
 ```
 
-无模型的接入示例（可直接运行）：`examples/minimal-client.mjs`（单文件、零依赖）与 `examples/scripted-agent.mjs`（基于客户端库的脚本策略）。样例报告：[examples/sample-run/report.md](examples/sample-run/report.md)。
+无模型的接入示例（可直接运行）：`examples/minimal-client.mjs`（单文件、零依赖）与 `examples/scripted-agent.mjs`（基于客户端库的脚本策略）。
+
+**让真实模型参加**：把 [`candidate-kit/`](candidate-kit/README.md)（零依赖通信客户端 + 公共规则 + 提示词模板）单独复制给考生 Agent 的作者，创建对局后把评测器地址与 `candidate_token` 交给它即可；它不需要本仓库的其他文件。若参加考试的是参与开发本项目的 Agent，或它在考前接触过本仓库源码 / 游戏资源，请在创建对局时加上 `--developer-agent` / `--exposed-to-source`，这样的对局会单独分组，不与正式条件混排。开发者 Agent 的一次开发条件试跑记录见 [docs/first-trial.md](docs/first-trial.md)。
+
+样例报告：[examples/sample-run-v0.1.1/report.md](examples/sample-run-v0.1.1/report.md)（v0.1.1 口径）；v0.1.0 的历史样例 [examples/sample-run/report.md](examples/sample-run/report.md) 原样保留（旧口径，聚合时不纳入）；真实模型试跑的材料在 [examples/first-trial-v0.1.1/](examples/first-trial-v0.1.1/)。
 
 ## 4. 仓库结构
 
 ```
 adapter/            注入游戏页面的三段脚本：引擎挂钩与输入结算 / 观测 / 标准工具
 src/game/           浏览器启动、页面封装、静态游戏服务、状态哈希
-src/core/           Run（会话/预算/裁判/日志/检查点）、动作规划、预算、裁判纯函数、回放
+src/core/           Run（会话/预算/裁判/日志/检查点与恢复）、动作规划、统一输入分派、预算、裁判纯函数、回放
+src/protocol/       JSON Schema 校验；发往考生的数据的统一裁剪出口（public.mjs）
 src/server.mjs      HTTP/JSON 评测服务（控制方与考生两套令牌）
 src/client.mjs      零依赖公共客户端库
-src/tools/          伤害计算与分支模拟
+src/tools/          伤害计算与分支模拟（每局一个模拟器）
 src/code/           code 模式受控执行器与考生 SDK
 src/diagnostics/    诊断题楼层、纯模型 oracle、题库注册表与引擎交叉验证
 src/report/         manifest / 报告 / 聚合
 bin/motabench.mjs   薄 CLI
 configs/            模式、预算、里程碑、游戏资源锁（逐文件 sha256）、已知差异登记
 schemas/            动作请求 / 错误 / 报告的 JSON Schema（2020-12）
-scripts/            获取与校验游戏资源、安装浏览器、审计、标定、测试入口
+scripts/            获取与校验游戏资源、安装浏览器、审计、标定、测试入口、样例生成、启动包生成
 deploy/             容器化参考（评测服务镜像与编排、code 模式执行镜像）——本版本未实机验证
 tests/unit tests/e2e
-docs/               来源与补丁、协议、规则、评分与计量、接入、诊断、部署、验证记录
-examples/           考生指令、最小客户端、脚本示例、样例运行
+docs/               来源与补丁、协议、规则、评分与计量、接入、诊断、部署、验证记录、首次真实试跑记录
+examples/           考生指令、最小客户端、脚本示例、样例运行（v0.1.0 与 v0.1.1）、真实试跑材料
+candidate-kit/      自包含的考生启动包（通信客户端、规则、提示词模板）
 ```
 
 ## 5. 文档
 
 - [docs/game-source-and-patches.md](docs/game-source-and-patches.md) — 上游固定提交、实际加载的文件、确认过的规则事实、补丁清单、许可边界
-- [docs/protocol.md](docs/protocol.md) — HTTP/JSON 协议、schema、动作语义、错误与幂等
+- [docs/protocol.md](docs/protocol.md) — HTTP/JSON 协议、schema、动作语义、错误与幂等、断点恢复、报告口径说明
 - [docs/rules.md](docs/rules.md) — 动作空间、辅助设置、观测策略、预算规则、终止原因
-- [docs/scoring-and-metering.md](docs/scoring-and-metering.md) — 目标与计分、真实终局 HP、里程碑、计量口径、pilot-v1 标定、聚合
+- [docs/scoring-and-metering.md](docs/scoring-and-metering.md) — 目标与计分、真实最终资源与展示值的分离、里程碑、计量口径、pilot-v1 标定、聚合
 - [docs/agent-onboarding.md](docs/agent-onboarding.md) — 外部 Agent 如何接入
 - [docs/diagnostics.md](docs/diagnostics.md) — 诊断题设计、oracle 与验证结果
 - [docs/deploy.md](docs/deploy.md) — 安装与迁移、容器参考、运行目录、中断恢复
-- [docs/verification.md](docs/verification.md) — 验证清单与实际执行记录
+- [docs/verification.md](docs/verification.md) — 验证清单与本轮实际执行记录
+- [docs/first-trial.md](docs/first-trial.md) — 首次真实模型试跑（开发者 Agent、开发条件）
 - [THIRD_PARTY.md](THIRD_PARTY.md) — 自有代码与第三方资源的边界
 
 ## 6. 已知限制（详见 docs/verification.md）
 
 - 没有完整 24 层的合法通关参考轨迹；通关判定通过 MT24 局部胜利测试（明确标注为测试夹具）与裁判单元测试验证。
-- 没有进行任何真实模型参加的测评；`pilot-v1` 预算是工程试运行值。
+- 没有进行过非开发者 Agent 的正式测评；`pilot-v1` 预算是工程试运行值。
 - 考生自身机器上的文件系统与网络不在评测器隔离范围内；同机运行时理论上可读取本仓库与游戏资源。
 - 模型 token 与费用只能在考生自报时记录（`self_reported`），否则为 `unavailable`。
 - 上游仓库无 LICENSE：本仓库不分发其任何文件。

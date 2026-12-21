@@ -15,7 +15,7 @@
 | 引擎守卫 | `restart/doSL/syncLoad/syncSave/loadData/debug/startReplay/resetStatus` 对考生不可调用；引擎自身的 `autosave` 保留（原版行为，读档路径全部被拦截） |
 | 被忽略的输入 | 引擎未在游戏状态时收到的输入不计数（`ignored_inputs` 只在控制方准备阶段出现） |
 
-输入类别（`action_result.input_categories`）：`move`、`bump_interact`、`blocked`、`menu_key`、`key`、`click`、`teleport`、`teleport_failed`。
+输入类别（structured / tool / code 模式的 `action_result.input_categories`）：`move`、`bump_interact`、`blocked`、`menu_key`、`key`、`click`、`teleport`、`teleport_failed`。visual 模式的响应不含类别（只有输入数），完整分类记录在轨迹与报告里。诊断题不允许瞬移（动作空间限定为移动与商店操作）。
 
 ## 2. 原版辅助设置（`classic_ui_aux`）
 

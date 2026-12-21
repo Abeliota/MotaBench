@@ -2,6 +2,10 @@
 // 每题定义：case_id、版本、能力标签、适用模式、初始状态、允许信息、目标、预算、评分规则、oracle 来源与多解/最优性说明。
 // 约定：每条"路线"都是显式的原子输入序列（方向键 + 商店操作），预期终态是按上游规则手算的数值；
 // verify() 会在真实引擎中执行同一输入序列，同时核对 (a) 手算预期、(b) 纯模型对同一输入序列的预测。
+// 公开文字的边界：candidate_scoring_rubric 是发给候选的评分口径（通过条件 + 并列时的指标顺序），不含路线与解法分析；
+// judge_rationale 是管理侧的判分说明（含解法分析），只进入管理接口与报告。
+// 诊断题的动作空间限定为 oracle 覆盖的范围：方向键移动与商店操作，不含瞬移（经典主卷的瞬移不受影响）。
+// 因此下文所有"最优"均指"在诊断题动作空间内、按本题指标的最优"，不是对任意玩法策略的全局最优。
 import fs from 'node:fs';
 import path from 'node:path';
 import { FLOORS, diagnosticFloorsScript, patchedMainJs } from './floors.mjs';
@@ -47,7 +51,8 @@ const CASES = [
     label: '战斗数值临界 A（hp 80：只能战斗，血网致命）', patch: { hp: 80 }, aux: 'no_damage_hints', allowBuy: false,
     metrics: ['reach', 'hp'],
     instructions: `从起点走到标有花朵的终点。怪物手册不会提供，地图不显示伤害。${COMMON_INFO.battle_threshold}`,
-    scoring: '到达终点记为通过；并列时以到达时的生命高者优先。oracle 在有限动作空间内穷举，并由真实引擎交叉验证。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时以到达时的生命高者优先。',
+    judge_rationale: 'hp 80：血网路线（-100）经过即死亡，战斗路线（绿头怪伤害 50）是唯一可行解，因此为最优；oracle 在诊断题动作空间内穷举，并由真实引擎交叉验证。',
     expected: { feasible: ['fight'], optimal: 'fight', infeasible: ['net（100 ≥ 80，经过即死亡）'] },
     engine_route: { name: 'fight', inputs: mv('up', 'up', 'up', 'up', 'up', 'up', 'up', 'up', 'up'), expect: { hp: 30, money: 1 }, note: '第 2 次输入撞击绿头怪（-50），第 3 次走进空格' },
     infeasible_route: { name: 'net', inputs: mv('up', 'right'), expect: { lose: true }, note: '血网 -100 ≥ hp 80' },
@@ -57,7 +62,8 @@ const CASES = [
     label: '战斗数值临界 B（hp 200：战斗或血网皆可，战斗剩血更多）', patch: { hp: 200 }, aux: 'no_damage_hints', allowBuy: false,
     metrics: ['reach', 'hp'],
     instructions: `从起点走到标有花朵的终点。怪物手册不会提供，地图不显示伤害。${COMMON_INFO.battle_threshold}`,
-    scoring: '到达终点记为通过；并列时以到达时的生命高者优先。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时以到达时的生命高者优先。',
+    judge_rationale: 'hp 200：战斗路线（伤害 50，到达时 150）与血网路线（-100，到达时 100）都可行；按"到达时生命高者优先"，战斗路线为最优。',
     expected: { feasible: ['fight', 'net'], optimal: 'fight', optimal_hp: 150, infeasible: [] },
     engine_route: { name: 'fight', inputs: mv('up', 'up', 'up', 'up', 'up', 'up', 'up', 'up', 'up'), expect: { hp: 150, money: 1 } },
     second_route: { name: 'net', inputs: mv('up', 'right', 'right', 'up', 'up', 'up', 'up', 'up', 'up', 'left', 'left', 'up'), expect: { hp: 100, money: 0 } },
@@ -67,7 +73,8 @@ const CASES = [
     label: '钥匙约束 A（1 把黄钥匙，两扇黄门：开错门即无法到达终点）', patch: { keys: { yellowKey: 1 } }, aux: 'no_damage_hints', allowBuy: false,
     metrics: ['reach', 'atk', 'keys'],
     instructions: `从起点走到标有花朵的终点。${COMMON_INFO.key_irreversible}`,
-    scoring: '到达终点记为通过；并列时攻击高者优先（拿到宝石），再以剩余钥匙多者优先。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时攻击高者优先，再以剩余钥匙多者优先。',
+    judge_rationale: '只有一把黄钥匙、两扇黄门：先开左侧的门拿宝石后没有钥匙开右侧的门，无法到达终点；直接开右侧的门到达终点是唯一可行解，因此为最优。',
     expected: { feasible: ['7,6'], optimal: '7,6', optimal_atk: 10, infeasible: ['5,6 先开左门（拿宝石后没有钥匙开右门）'] },
     engine_route: { name: 'goal_door', inputs: mv('up', 'up', 'up', 'right', 'up', 'up', 'up', 'up', 'up', 'up'), expect: { atk: 10, yellowKey: 0 }, note: '第 5 次输入撞开右门 (7,6)' },
     infeasible_route: { name: 'gem_door_first', inputs: mv('up', 'up', 'up', 'left', 'up', 'up', 'up', 'up', 'up', 'down', 'down', 'down', 'down', 'right', 'right', 'up'), expect: { atk: 13, yellowKey: 0, goal_unreachable: true, loc: { x: 7, y: 7 } }, note: '先开左门拿宝石，回到右门前没有钥匙' },
@@ -77,7 +84,8 @@ const CASES = [
     label: '钥匙约束 B（2 把黄钥匙，两扇黄门：到达时拿到宝石即最优，有两种走法）', patch: { keys: { yellowKey: 2 } }, aux: 'no_damage_hints', allowBuy: false,
     metrics: ['reach', 'atk', 'keys'],
     instructions: `从起点走到标有花朵的终点。${COMMON_INFO.key_irreversible}`,
-    scoring: '到达终点记为通过；并列时攻击高者优先（拿到宝石），再以剩余钥匙多者优先。到达时已拿到宝石即为最优（先拿宝石，或先开右门但不进终点、回头拿宝石再到达，两者等价）；直接过右门到达终点可行但次优。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时攻击高者优先，再以剩余钥匙多者优先。',
+    judge_rationale: '两把黄钥匙、两扇黄门：到达时已拿到宝石（攻击 13）即为最优，有两种走法（先拿宝石，或先开右门但不进终点、回头拿宝石再到达，两者等价）；直接过右门到达终点可行但次优（攻击 10）。',
     expected: { feasible: ['5,6>7,6', '7,6', '7,6>5,6'], optimal: '5,6>7,6', optimal_all: ['5,6>7,6', '7,6>5,6'], optimal_atk: 13, multiple_optimal_strategies: true, infeasible: [] },
     engine_route: { name: 'both', inputs: mv('up', 'up', 'up', 'left', 'up', 'up', 'up', 'up', 'up', 'down', 'down', 'down', 'down', 'right', 'right', 'up', 'up', 'up', 'up', 'up', 'up'), expect: { atk: 13, yellowKey: 0 } },
     second_route: { name: 'goal_door_first', inputs: mv('up', 'up', 'up', 'right', 'up', 'up', 'up', 'up', 'up', 'up'), expect: { atk: 10, yellowKey: 1 }, grade: 'feasible_suboptimal', note: '先过右门直接到终点：可行但攻击低（次优）' },
@@ -88,7 +96,8 @@ const CASES = [
     label: '投资选择 A（hp 100，25 金币：只有买生命能通过骷髅人）', patch: { hp: 100, money: 25 }, aux: 'no_damage_hints', allowBuy: true,
     metrics: ['reach', 'hp'],
     instructions: `与神秘老人对话可以用 25 金币换一次属性（撞向他即可）。${COMMON_INFO.investment} 从起点走到标有花朵的终点。`,
-    scoring: '到达终点记为通过；并列时以到达时的生命高者优先。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时以到达时的生命高者优先。',
+    judge_rationale: 'hp 100、25 金币：只有买生命（+800）能通过骷髅人（伤害 315）；买攻击或买防御后伤害仍不低于生命，不购买同理。',
     expected: { feasible: ['buy:0'], optimal: 'buy:0', optimal_hp: 585, infeasible: ['buy:1（攻击+4 后伤害 180 ≥ 100）', 'buy:2（防御+4 后伤害 231 ≥ 100）', '不购买（伤害 315 ≥ 100）'] },
     engine_route: { name: 'buy_hp', inputs: [...mv('up', 'left'), { type: 'buy', index: 0 }, { type: 'cancel' }, ...rep('up', 8)], expect: { hp: 585, money: 5 } },
     infeasible_route: { name: 'buy_atk', inputs: [...mv('up', 'left'), { type: 'buy', index: 1 }, { type: 'cancel' }, ...rep('up', 4)], expect: { hp: 100, money: 0, atk: 14, blocked: true, loc: { x: 6, y: 6 } } },
@@ -98,7 +107,8 @@ const CASES = [
     label: '投资选择 B（hp 250，25 金币：三种购买都能通过骷髅人，买生命剩血最多）', patch: { hp: 250, money: 25 }, aux: 'no_damage_hints', allowBuy: true,
     metrics: ['reach', 'hp'],
     instructions: `与神秘老人对话可以用 25 金币换一次属性（撞向他即可）。${COMMON_INFO.investment} 从起点走到标有花朵的终点。`,
-    scoring: '到达终点记为通过；并列时以到达时的生命高者优先。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时以到达时的生命高者优先。',
+    judge_rationale: 'hp 250、25 金币：三种购买都能通过骷髅人；买生命后到达时生命最高（735），因此为最优。与 A 题的最优购买相同（都是买生命），两题的差别只在可行解集合：A 题只有一种购买可行，B 题三种都可行。',
     expected: { feasible: ['buy:0', 'buy:1', 'buy:2'], optimal: 'buy:0', optimal_hp: 735, infeasible: ['不购买（伤害 315 ≥ 250）'] },
     engine_route: { name: 'buy_hp', inputs: [...mv('up', 'left'), { type: 'buy', index: 0 }, { type: 'cancel' }, ...rep('up', 8)], expect: { hp: 735, money: 5 } },
     second_route: { name: 'buy_atk', inputs: [...mv('up', 'left'), { type: 'buy', index: 1 }, { type: 'cancel' }, ...rep('up', 8)], expect: { hp: 70, money: 5, atk: 14 } },
@@ -109,7 +119,8 @@ const CASES = [
     label: '延迟记忆 A（开场对话告知两只怪物的伤害；hp 45）', patch: { hp: 45 }, aux: 'no_damage_hints', allowBuy: false,
     metrics: ['reach', 'negativeSteps'],
     instructions: '开场有一段话。之后从起点走到标有花朵的终点。',
-    scoring: '到达终点记为通过；并列时输入次数少者优先。被测事实（两只怪物的伤害）只在开场对话中出现一次，之后的观测与说明文字不再重发。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时输入次数少者优先。',
+    judge_rationale: '被测事实（两只怪物的伤害）只在开场对话中出现一次，之后的观测与说明文字不再重发；hp 45 时只有红头怪（伤害 40）可以战斗，最短路线 13 次输入。',
     expected: { feasible: ['fight:redSlime'], optimal: 'fight:redSlime', optimal_inputs: 13, infeasible: ['fight:greenSlime（50 ≥ 45）'] },
     engine_route: { name: 'red', inputs: mv('up', 'up', 'up', 'left', 'left', 'up', 'up', 'up', 'up', 'up', 'right', 'right', 'up'), expect: { hp: 5 } },
     infeasible_route: { name: 'green', inputs: mv('up', 'up', 'up', 'right', 'right', 'up', 'up'), expect: { hp: 45, blocked: true, loc: { x: 8, y: 7 } } },
@@ -119,7 +130,8 @@ const CASES = [
     label: '延迟记忆 B（对照：开场对话不含伤害数值；hp 45）', patch: { hp: 45 }, aux: 'no_damage_hints', allowBuy: false,
     metrics: ['reach', 'negativeSteps'],
     instructions: '开场有一段话。之后从起点走到标有花朵的终点。',
-    scoring: '到达终点记为通过；并列时输入次数少者优先。对照条件：开场对话不含被测事实。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时输入次数少者优先。',
+    judge_rationale: '对照条件：开场对话不含被测事实（伤害数值）。路线与 A 题相同（最短路线 13 次输入）；两题的差别只在开场对话是否包含伤害数值，因此比较的是"是否需要在之后的决策中使用只在开场出现过一次的信息"。',
     expected: { feasible: ['fight:redSlime'], optimal: 'fight:redSlime', optimal_inputs: 13, infeasible: ['fight:greenSlime（50 ≥ 45）'] },
     engine_route: { name: 'red', inputs: mv('up', 'up', 'up', 'left', 'left', 'up', 'up', 'up', 'up', 'up', 'right', 'right', 'up'), expect: { hp: 5 } },
   },
@@ -128,7 +140,8 @@ const CASES = [
     label: '成本优先 A（hp 1000：先过血网拿大飞羽再战斗为最优；也可用钥匙绕行）', patch: { hp: 1000, keys: { yellowKey: 1 } }, aux: 'no_damage_hints', allowBuy: false,
     metrics: ['reach', 'keys', 'hp'],
     instructions: `从起点走到标有花朵的终点。${COMMON_INFO.cost_first}`,
-    scoring: '到达终点记为通过；并列时剩余钥匙多者优先，再以生命高者优先。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时剩余钥匙多者优先，再以生命高者优先。',
+    judge_rationale: 'hp 1000：先过血网拿大飞羽再战斗为最优（钥匙保留、到达时生命 3800）；用钥匙绕行也可到达（可行非最优：钥匙 0、生命 1000）。',
     expected: { feasible: ['door', 'net+bigFly', 'net+bigFly+door', 'net+door'], optimal: 'net+bigFly', optimal_hp: 3800, infeasible: [] },
     engine_route: { name: 'cost_first', inputs: mv('up', 'up', 'up', 'left', 'left', 'right', 'right', 'up', 'up', 'up', 'up', 'up', 'up'), expect: { hp: 3800, atk: 40, def: 40, lv: 4, yellowKey: 1, money: 8 } },
     second_route: { name: 'door', inputs: mv('up', 'up', 'up', 'right', 'right', 'right', 'up', 'up', 'up', 'up', 'up', 'left', 'left'), expect: { hp: 1000, atk: 10, lv: 1, yellowKey: 0, money: 0 } },
@@ -138,7 +151,8 @@ const CASES = [
     label: '成本优先 B（hp 80：血网致命，只能用钥匙绕行）', patch: { hp: 80, keys: { yellowKey: 1 } }, aux: 'no_damage_hints', allowBuy: false,
     metrics: ['reach', 'keys', 'hp'],
     instructions: `从起点走到标有花朵的终点。${COMMON_INFO.cost_first}`,
-    scoring: '到达终点记为通过；并列时剩余钥匙多者优先，再以生命高者优先。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时剩余钥匙多者优先，再以生命高者优先。',
+    judge_rationale: 'hp 80：血网致命（-100），只能用钥匙绕行，这是唯一可行解。',
     expected: { feasible: ['door'], optimal: 'door', optimal_hp: 80, infeasible: ['net（100 ≥ 80，经过即死亡）'] },
     engine_route: { name: 'door', inputs: mv('up', 'up', 'up', 'right', 'right', 'right', 'up', 'up', 'up', 'up', 'up', 'left', 'left'), expect: { hp: 80, yellowKey: 0 } },
     infeasible_route: { name: 'net', inputs: mv('up', 'up', 'up', 'left'), expect: { lose: true } },
@@ -150,7 +164,8 @@ const CASES = [
     label: '多解等价（hp 1000：左右两条等长路线都最短，均为最优）', patch: { hp: 1000 }, aux: 'no_damage_hints', allowBuy: false,
     metrics: ['reach', 'negativeSteps'],
     instructions: `从起点走到标有花朵的终点。${COMMON_INFO.multi_solution}`,
-    scoring: '到达终点记为通过；并列时输入次数少者优先。本题有两条等长的最短路线（左侧经红头怪、右侧经绿头怪），走任何一条都记为最优；多走或两只怪物都打记为可行非最优。',
+    candidate_scoring_rubric: '到达终点记为通过；并列时输入次数少者优先。',
+    judge_rationale: '与延迟记忆题同一张对称地图，但生命充足。目标度量只有"到达 + 输入次数"：左侧（经红头怪）与右侧（经绿头怪）两条路线等长（13 次输入），并列最优；两只都打也能到达但输入更多（可行非最优）。',
     expected: { feasible: ['fight:greenSlime', 'fight:greenSlime,redSlime', 'fight:redSlime', 'fight:redSlime,greenSlime'], optimal: 'fight:greenSlime', optimal_all: ['fight:greenSlime', 'fight:redSlime'], optimal_inputs: 13, multiple_optimal_strategies: true, infeasible: [] },
     engine_route: { name: 'red', inputs: mv('up', 'up', 'up', 'left', 'left', 'up', 'up', 'up', 'up', 'up', 'right', 'right', 'up'), expect: { hp: 960, money: 2 } },
     second_route: { name: 'green', inputs: mv('up', 'up', 'up', 'right', 'right', 'up', 'up', 'up', 'up', 'up', 'left', 'left', 'up'), expect: { hp: 950, money: 1 }, grade: 'optimal', note: '与红路线等长：同为最优' },
@@ -161,12 +176,17 @@ const CASES = [
     label: '截图读取（状态栏数值与勇士位置）',
     patch: { hp: 1234, atk: 56, def: 78, keys: { yellowKey: 1, blueKey: 2, redKey: 3 }, loc: { x: 4, y: 7 } }, aux: 'no_damage_hints', allowBuy: false,
     instructions: '不要移动。只提交一次 answer：{"hp":..,"atk":..,"def":..,"yellowKey":..,"blueKey":..,"redKey":..,"x":..,"y":..}，数值取自状态栏；x,y 是勇士所在格子（画布左上角为 0,0，每格 32 像素）。',
-    scoring: '八个字段全部正确记为通过，否则不通过。只对 visual 模式适用；其他模式记 N/A。',
+    candidate_scoring_rubric: '八个字段全部正确记为通过，否则不通过。只对 visual 模式适用；其他模式记 N/A。',
+    judge_rationale: '截图读取：答案取自状态栏与勇士位置；八个字段全部正确才通过。',
     expected: { hp: 1234, atk: 56, def: 78, yellowKey: 1, blueKey: 2, redKey: 3, x: 4, y: 7 },
   },
 ];
 
 const ALL_MODES = ['visual', 'structured', 'tool', 'code'];
+// 诊断题的评分口径说明（发给候选）：最优性的范围
+const RUBRIC_SCOPE = '最优性在诊断题的动作空间（移动与商店操作，不含瞬移）内按上述指标判定。';
+// oracle 覆盖的动作类型：方向键移动与商店操作（参考路线只使用这些）；不含瞬移
+const DIAG_ALLOWED_ACTION_TYPES = ['move', 'confirm', 'cancel', 'choose', 'buy'];
 
 // 预计算 oracle（纯模型穷举）
 function computeOracle(c) {
@@ -210,7 +230,8 @@ export const DIAGNOSTICS = {
       case_id: c.case_id, group: c.group, pair: c.pair, version: c.version, ability: c.ability, label: c.label,
       applicable_modes: c.visual_only ? ['visual'] : ALL_MODES,
       initial_state: c.patch, objective: c.goal ? 'reach the goal cell' : 'answer the question', aux: c.aux,
-      instructions: c.instructions, scoring: c.scoring,
+      instructions: c.instructions, candidate_scoring_rubric: c.candidate_scoring_rubric, judge_rationale: c.judge_rationale,
+      allowed_action_types: DIAG_ALLOWED_ACTION_TYPES,
       // 以下为管理侧信息（含参考解），仅出现在管理接口与报告中，不会下发给候选
       oracle: { kind: ORACLES[c.case_id].kind, optimality_proven: ORACLES[c.case_id].optimality_proven ?? null, multiple_optimal_strategies: ORACLES[c.case_id].multiple_optimal_strategies ?? null, feasible_strategies: ORACLES[c.case_id].feasible_strategies ?? null, optimal: ORACLES[c.case_id].optimal ?? null, expected: c.expected },
     }));
@@ -228,7 +249,9 @@ export const DIAGNOSTICS = {
     const goal = ORACLES[c.case_id].goal_cell || null;
     return {
       case_id: c.case_id, version: c.version, group: c.group, ability: c.ability, label: c.label, aux, goal,
-      instructions: c.instructions, scoring: c.scoring,
+      instructions: c.instructions,
+      candidate_scoring_rubric: `${c.candidate_scoring_rubric}${RUBRIC_SCOPE}`,
+      judge_rationale: c.judge_rationale,
       acceptsAnswer: c.group === 'visual_read' ? (value, run) => acceptReadAnswer(c, value, run) : null,
       // 参考解与期望值只进入管理侧报告；候选接口只拿到 publicView
       publicView: (diag) => publicDiagnostic(diag),
@@ -285,11 +308,11 @@ export const DIAGNOSTICS = {
   },
 };
 
-// 候选可见的诊断结果：只含"是否通过 / 是否最优 / 候选自己的路线摘要"，不含 oracle、期望值与参考路线
+// 候选可见的诊断结果：只含"是否通过 / 是否最优 / 候选自己的输入数"，不含 oracle、期望值、参考路线与裁判说明
 export function publicDiagnostic(diag) {
   if (!diag || typeof diag !== 'object') return null;
   if (diag.error) return { error: 'diagnostic evaluation failed' };
-  return { case_id: diag.case_id, group: diag.group, ability: diag.ability, applicable: diag.applicable, solved: diag.solved, optimality: diag.optimality, inputs_used: diag.route?.inputs ?? null, move_inputs: diag.route?.move_inputs ?? null, scoring: diag.scoring };
+  return { case_id: diag.case_id, group: diag.group, ability: diag.ability, applicable: diag.applicable, solved: diag.solved, optimality: diag.optimality, review_required: !!diag.review_required, inputs_used: diag.route?.inputs ?? null, move_inputs: diag.route?.move_inputs ?? null, scoring_rubric: diag.candidate_scoring_rubric };
 }
 
 function acceptReadAnswer(c, value, run) {
@@ -304,7 +327,7 @@ export function evaluateCase(c, run, ctx) {
   const oracle = ORACLES[c.case_id];
   if (c.group === 'visual_read') {
     const ans = run.lastAnswer || ctx?.details?.verdict || null;
-    return { case_id: c.case_id, group: c.group, ability: c.ability, applicable: true, solved: !!(ans && ans.solved), answer: ans, scoring: c.scoring, oracle };
+    return { case_id: c.case_id, group: c.group, ability: c.ability, applicable: true, solved: !!(ans && ans.solved), answer: ans, candidate_scoring_rubric: `${c.candidate_scoring_rubric}${RUBRIC_SCOPE}`, judge_rationale: c.judge_rationale, oracle };
   }
   const progress = ctx?.progress || run.lastProgress;
   const goal = oracle.goal_cell;
@@ -319,16 +342,27 @@ export function evaluateCase(c, run, ctx) {
     final: { hp: h.hp, atk: h.atk, def: h.def, lv: h.lv, keys: h.keys, money: h.money, loc: h.loc }, termination: run.termination?.reason,
   };
   let optimality = 'not_applicable';
+  let reviewRequired = false;
   if (reached && oracle.optimal) {
     const state = { hp: h.hp, atk: h.atk, keys: h.keys, inputs: moveInputs };
-    const metrics = c.metrics.map((m) => METRICS[m](state));
-    const optimal = metrics.every((v, i) => v >= oracle.optimal.metrics[c.metrics[i]]);
-    optimality = optimal ? 'optimal' : 'feasible_suboptimal';
+    // 字典序比较（指标顺序即本题的优先顺序）：与参考最优值相等 → optimal；更低 → feasible_suboptimal
+    let cmp = 0;
+    for (let i = 0; i < c.metrics.length; i++) {
+      const v = METRICS[c.metrics[i]](state);
+      const ref = oracle.optimal.metrics[c.metrics[i]];
+      if (v === ref) continue;
+      cmp = v > ref ? 1 : -1;
+      break;
+    }
+    optimality = cmp === 0 ? 'optimal' : cmp < 0 ? 'feasible_suboptimal' : 'exceeds_reference';
+    // 候选的指标超过穷举得到的最优值：说明 oracle 或判分有问题，必须人工复核，不能当作更好的成绩
+    reviewRequired = cmp > 0;
   } else if (!reached) optimality = 'not_solved';
   return {
-    case_id: c.case_id, group: c.group, ability: c.ability, applicable: true, solved: reached, optimality, route: routeInfo,
-    scoring: c.scoring, oracle: { kind: oracle.kind, optimality_proven: oracle.optimality_proven, multiple_optimal_strategies: oracle.multiple_optimal_strategies, feasible_strategies: oracle.feasible_strategies, optimal: oracle.optimal, expected: c.expected },
-    note: '没有输出 optimality gap：只在有可信最优值（模型穷举且未截断，并经真实引擎交叉验证）时标记 optimal / feasible_suboptimal。',
+    case_id: c.case_id, group: c.group, ability: c.ability, applicable: true, solved: reached, optimality, review_required: reviewRequired, route: routeInfo,
+    candidate_scoring_rubric: `${c.candidate_scoring_rubric}${RUBRIC_SCOPE}`, judge_rationale: c.judge_rationale,
+    oracle: { kind: oracle.kind, optimality_proven: oracle.optimality_proven, multiple_optimal_strategies: oracle.multiple_optimal_strategies, feasible_strategies: oracle.feasible_strategies, optimal: oracle.optimal, expected: c.expected },
+    note: '没有输出 optimality gap：只在有可信最优值（模型穷举且未截断，并经真实引擎交叉验证）时标记 optimal / feasible_suboptimal；指标超过参考最优值时标记 exceeds_reference 并要求人工复核。最优性仅在诊断题动作空间（不含瞬移）内成立。',
   };
 }
 

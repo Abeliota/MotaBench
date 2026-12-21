@@ -11,16 +11,16 @@ import { startGameServer } from './game/static-server.mjs';
 import { verifyGameTree, loadGameLock, GAME_DIR, PROJECT_ROOT } from './lib/gametree.mjs';
 import { BENCH_VERSION, PROTOCOL_VERSION, loadModes, loadBudgets, loadMilestones, getMode, getAuxPreset, getBudgetProfile, maxBodyBytes, OBJECTIVES } from './lib/config.mjs';
 import { Run, RequestError } from './core/run.mjs';
-import { SimManager } from './tools/sim.mjs';
 import { CodeRunner } from './code/runner.mjs';
 import { validateActionRequest, validateError, validateReport } from './protocol/validate.mjs';
 import { verifyReplay } from './core/replay.mjs';
 import { DIAGNOSTICS } from './diagnostics/cases.mjs';
+import { publicErrorBody } from './protocol/public.mjs';
 
-// 候选可见的任务说明：诊断题的规则、允许信息与评分规则；不含 oracle、期望值与参考路线
+// 候选可见的任务说明：诊断题的规则与评分口径（candidate_scoring_rubric）；不含 oracle、期望值、参考路线与裁判说明
 function taskForCandidate(run) {
   if (!run.caseSpec) return null;
-  return { case_id: run.caseSpec.case_id, version: run.caseSpec.version, instructions: run.caseSpec.instructions, scoring: run.caseSpec.scoring };
+  return { case_id: run.caseSpec.case_id, version: run.caseSpec.version, instructions: run.caseSpec.instructions, scoring: run.caseSpec.candidate_scoring_rubric };
 }
 
 export const CODE_BACKENDS = ['node-permission', 'docker', 'plain'];
@@ -40,7 +40,6 @@ export class ExamServer {
     this.requestLog = [];
     this.runs = new Map();
     this.tokenToRun = new Map();
-    this._sim = null;
     this._browser = null;
     this.log = opts.log || ((level, msg, extra) => { if (level !== 'debug') console.error(`[motabench:${level}] ${msg}${extra ? ` ${extra}` : ''}`); });
     this.startedAt = new Date();
@@ -108,15 +107,9 @@ export class ExamServer {
       platformNote: process.platform === 'win32' ? '本次交付只在 Windows 上实际运行验证；Linux/macOS 未经实机验证。' : `本次运行平台：${process.platform}`,
       log: this.log,
       copySdk: (dest) => fs.cpSync(path.join(PROJECT_ROOT, 'src', 'code', 'sdk'), dest, { recursive: true }),
-      simManager: () => this.simManager(),
       codeRunner: this.codeRunner,
       codeBackend: this.codeBackend,
     };
-  }
-
-  simManager() {
-    if (!this._sim) this._sim = new SimManager({ browser: this._browser, gameUrl: this.gameServer.gameUrl, aux: getAuxPreset('classic'), log: this.log });
-    return this._sim;
   }
 
   // ---------- 控制方：创建对局 ----------
@@ -171,6 +164,7 @@ export class ExamServer {
     const isAdmin = !!token && token === this.adminToken;
     const maxBody = this.maxBodyBytes;
     const bodyLimit = `${Math.round(maxBody / 1048576 * 10) / 10} MiB`;
+    let currentRun = null; // 考生请求所属对局：错误响应按该对局的模式裁剪
     const send = (status, obj) => {
       const body = JSON.stringify(obj);
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store' });
@@ -232,7 +226,14 @@ export class ExamServer {
               const manifest = JSON.parse(fs.readFileSync(path.join(this.runsDir, id, 'manifest.json'), 'utf8'));
               if (manifest.run?.case_id) caseSpec = DIAGNOSTICS.build(manifest.run.case_id, { mode: manifest.mode });
             } catch (e) { if (e.code === 'ENOENT') throw new RequestError(404, 'run_not_found', `run ${id} not found under ${this.runsDir}`); throw e; }
-            const run = await Run.resume({ runId: id, env: this.makeEnv(), candidateToken: randomUUID() + randomUUID(), caseSpec });
+            // 恢复校验失败（状态与历史不一致）时：这一局以基础设施错误结束并登记，接口返回 409 resume_failed
+            let run;
+            try {
+              run = await Run.resume({ runId: id, env: this.makeEnv(), candidateToken: randomUUID() + randomUUID(), caseSpec });
+            } catch (e) {
+              if (e.resumeFailedRun) this.runs.set(id, e.resumeFailedRun);
+              throw e;
+            }
             this.runs.set(id, run);
             this.tokenToRun.set(run.candidateToken, id);
             return send(200, { run_id: id, candidate_token: run.candidateToken, state: run.state, resumed: run.resumed });
@@ -272,10 +273,11 @@ export class ExamServer {
       if (p.startsWith('/v1/')) {
         const run = token ? this.getRunByCandidate(token) : null;
         if (!run) throw new RequestError(401, 'unauthorized', 'candidate token required (Authorization: Bearer <candidate_token>)');
+        currentRun = run;
         if (p === '/v1/capabilities' && method === 'GET') {
-          run.countRequest();
+          run.countRequest('capabilities');
           await run.enqueue(() => run.settleBudgets('status_request'));
-          return send(200, { run_id: run.id, mode: run.mode, objective: run.objective, case_id: run.caseSpec?.case_id || null, task: taskForCandidate(run), capabilities: run.modeDef.capabilities, allowed_action_types: run.modeDef.allowed_action_types, observation: run.modeDef.observation, remaining_budget: run.budgets.publicView(), state_version: run.stateVersion });
+          return send(200, { run_id: run.id, mode: run.mode, objective: run.objective, case_id: run.caseSpec?.case_id || null, task: taskForCandidate(run), capabilities: run.modeDef.capabilities, allowed_action_types: run.allowedActionTypes(), observation: run.modeDef.observation, remaining_budget: run.budgets.publicView(), state_version: run.stateVersion });
         }
         if (p === '/v1/observation' && method === 'GET') {
           const view = url.searchParams.get('view_floor');
@@ -289,7 +291,7 @@ export class ExamServer {
           return send(200, await run.submitAction(body));
         }
         if (p === '/v1/status' && method === 'GET') {
-          run.countRequest();
+          run.countRequest('status');
           await run.enqueue(() => run.settleBudgets('status_request'));
           return send(200, { run_id: run.id, state: run.state, state_version: run.stateVersion, input_index: run.inputIndex, remaining_budget: run.budgets.publicView(), termination: run.termination, result: run.state === 'finished' ? run.publicResult() : null });
         }
@@ -321,8 +323,9 @@ export class ExamServer {
           return send(200, await run.enqueue(async () => {
             run.assertRunning();
             if (run.hasProcessed(putId)) return run.duplicateResponse(putId);
+            run.countRequest(); // 与其他考生请求一样计入请求预算（轨迹由 workspace_write 条目记录）
             run.budgets.counters.workspace_writes += 1;
-            return run.rememberResponse(putId, run.writeWorkspaceFile(decodeURIComponent(wm[1]), raw));
+            return run.rememberResponse(putId, run.writeWorkspaceFile(decodeURIComponent(wm[1]), raw, putId));
           }));
         }
         if (p === '/v1/usage' && method === 'POST') {
@@ -337,15 +340,17 @@ export class ExamServer {
       }
       throw new RequestError(404, 'not_found', 'unknown endpoint');
     } catch (e) {
-      this.sendError(res, req, e);
+      this.sendError(res, req, e, currentRun);
     }
   }
 
-  sendError(res, req, e) {
-    const status = e instanceof RequestError ? e.status : 500;
-    const code = e instanceof RequestError ? e.code : 'internal_error';
-    const retryable = code === 'internal_error' || code === 'engine_error';
-    const body = { error: { code, message: e.message || String(e), details: e.details || null, retryable } };
+  // run 非空表示考生请求：错误响应经 publicErrorBody 裁剪（visual 模式不泄露内部错误与游戏状态相关的说明）
+  sendError(res, req, e, run = null) {
+    const { status, body } = run ? publicErrorBody(run, e) : {
+      status: e instanceof RequestError ? e.status : 500,
+      body: { error: { code: e instanceof RequestError ? e.code : 'internal_error', message: e.message || String(e), details: e.details || null, retryable: ['internal_error', 'engine_error'].includes(e instanceof RequestError ? e.code : 'internal_error') } },
+    };
+    const retryable = body.error.retryable;
     if (status >= 500) this.log('error', `${req.method} ${req.url} → ${status}`, e.stack || e);
     if (!validateError(body)) this.log('error', 'error response failed schema', JSON.stringify(body));
     if (res.headersSent) { res.end(); return; }
@@ -355,7 +360,6 @@ export class ExamServer {
 
   async close() {
     for (const run of this.runs.values()) await run.pauseForShutdown().catch(() => {});
-    if (this._sim) await this._sim.close().catch(() => {});
     if (this._browser) await this._browser.close().catch(() => {});
     if (this.server) await new Promise((r) => this.server.close(r));
     if (this.gameServer) await this.gameServer.close();

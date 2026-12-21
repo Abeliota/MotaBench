@@ -4,6 +4,7 @@
 // 用法：node examples/scripted-agent.mjs --url http://127.0.0.1:8787 --mode structured [--max-steps 60]
 // 环境变量：MOTABENCH_ADMIN_TOKEN（由调用方先创建对局时不需要；本示例自己创建）
 import { MotaBenchClient } from '../src/client.mjs';
+import { scriptedPolicy } from './scripted-policy.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => (a.startsWith('--') ? [...acc, [a.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]] : acc), []));
 const baseUrl = args.url || process.env.MOTABENCH_URL || 'http://127.0.0.1:8787';
@@ -20,13 +21,8 @@ console.log(`run ${created.run_id} mode=${caps.mode} caps=${Object.entries(caps.
 
 let obs = (await cand.observation()).observation;
 for (let step = 0; step < maxSteps; step++) {
-  if (!obs || obs.screenshot) { console.log('visual mode gives screenshots only: this scripted policy needs structured observations'); break; }
-  const ui = obs.ui;
-  let action;
-  if (ui) action = { type: 'confirm' };
-  else if (obs.floor.id === 'MT0') action = { type: 'move', direction: 'up' };
-  else if (obs.floor.id === 'MT1' && !obs.aux.monster_book) action = obs.hero.loc.x === 6 ? { type: 'move', direction: 'right' } : { type: 'move', direction: 'up' };
-  else { console.log(`reached ${obs.floor.id} with monster book=${obs.aux.monster_book}; stopping on purpose`); break; }
+  const action = scriptedPolicy(obs);
+  if (!action) { console.log(obs?.screenshot ? 'visual mode gives screenshots only: this scripted policy needs structured observations' : `reached ${obs.floor.id} with monster book=${obs.aux.monster_book}; stopping on purpose`); break; }
   const r = await cand.act(action);
   console.log(`[${step + 1}] ${action.type}${action.direction ? ' ' + action.direction : ''} → floor=${r.observation?.floor?.id ?? '-'} loc=${JSON.stringify(r.observation?.hero?.loc)} hp=${r.observation?.hero?.hp} ui=${r.observation?.ui?.kind ?? '-'}`);
   if (r.finished) { console.log('run finished by the judge:', JSON.stringify(r.result)); process.exit(0); }

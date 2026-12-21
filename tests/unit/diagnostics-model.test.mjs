@@ -117,13 +117,14 @@ test('strategyOf summarises a path into its essential decisions', () => {
   assert.deepEqual(st.purchases, [0]);
 });
 
-test('candidate-facing diagnostic view never contains the oracle, expected values or reference route', () => {
-  const full = { case_id: 'DG_BT_A', group: 'battle_threshold', ability: 'numeric_threshold', applicable: true, solved: true, optimality: 'optimal', route: { inputs: 9, move_inputs: 9, battles: [], final: { hp: 30 } }, scoring: 'x', oracle: { optimal: { route: ['up'] } }, note: 'y' };
+test('candidate-facing diagnostic view never contains the oracle, expected values, reference route or judge rationale', () => {
+  const full = { case_id: 'DG_BT_A', group: 'battle_threshold', ability: 'numeric_threshold', applicable: true, solved: true, optimality: 'optimal', route: { inputs: 9, move_inputs: 9, battles: [], final: { hp: 30 } }, candidate_scoring_rubric: '到达终点记为通过', judge_rationale: '血网路线经过即死亡', oracle: { optimal: { route: ['up'] } }, note: 'y' };
   const pub = publicDiagnostic(full);
-  assert.equal('oracle' in pub, false);
-  assert.equal('route' in pub, false);
+  for (const k of ['oracle', 'route', 'judge_rationale', 'note', 'expected']) assert.equal(k in pub, false, k);
   assert.equal(JSON.stringify(pub).includes('['), false);
+  assert.equal(JSON.stringify(pub).includes('血网'), false);
   assert.equal(pub.solved, true);
+  assert.equal(pub.scoring_rubric, '到达终点记为通过');
   assert.equal(publicDiagnostic({ error: 'boom' }).error, 'diagnostic evaluation failed');
 });
 
@@ -133,11 +134,18 @@ test('case registry structure: 5 pairs (10 instances) + 1 multi-solution instanc
   const groups = new Map();
   for (const c of cases) if (!c.visual_only) groups.set(c.group, (groups.get(c.group) || 0) + 1);
   assert.deepEqual([...groups.values()].sort(), [1, 2, 2, 2, 2, 2]);
-  for (const c of cases) assert.ok(c.version && c.ability && c.instructions && c.scoring && c.label, c.case_id);
+  for (const c of cases) assert.ok(c.version && c.ability && c.instructions && c.candidate_scoring_rubric && c.judge_rationale && c.label, c.case_id);
+  // 公开评分口径只有通过条件与并列指标：不含路线 / 解法分析（这些只在 judge_rationale 里）
+  for (const c of cases) {
+    for (const s of ['先拿宝石', '先开', '左侧', '右侧', '回头', '对照条件', '被测事实', '等长', '血网', '战斗路线']) assert.equal(c.candidate_scoring_rubric.includes(s), false, `${c.case_id}: ${s}`);
+    assert.notEqual(c.judge_rationale, c.candidate_scoring_rubric, c.case_id);
+  }
   // 延迟记忆题的被测事实只出现在楼层开场对话里，不能写进随观测下发的说明文字
   for (const c of cases.filter((x) => x.group === 'delayed_memory')) assert.equal(/红头怪|绿头怪|伤害|\d\d/.test(c.instructions), false, c.case_id);
   assert.equal(DIAGNOSTICS.list().filter((c) => c.applicable_modes.length === 1).length, 1);
   assert.equal(new Set(cases.map((c) => c.case_id)).size, 12);
+  // 诊断题的动作空间 = oracle 覆盖的范围（不含瞬移）
+  for (const c of DIAGNOSTICS.list()) assert.equal(c.allowed_action_types.includes('teleport'), false, c.case_id);
 });
 
 test('multi-solution case: both tied routes are graded optimal; a longer route that also reaches the goal is feasible but suboptimal', () => {
@@ -154,4 +162,9 @@ test('multi-solution case: both tied routes are graded optimal; a longer route t
   assert.equal(both.solved, true);
   assert.equal(both.optimality, 'feasible_suboptimal'); // 两只都打：到达但多走
   assert.equal(evaluateCase(c, fake(9, 1000, false), {}).optimality, 'not_solved');
+  // 指标超过穷举得到的最优值（这里：比最短路线还少 4 次输入就"到达"）：不能记为最优，标记 exceeds_reference 并要求人工复核
+  const odd = evaluateCase(c, fake(9, 1000), {});
+  assert.equal(odd.optimality, 'exceeds_reference');
+  assert.equal(odd.review_required, true);
+  assert.equal(evaluateCase(c, fake(13, 960), {}).review_required, false);
 });

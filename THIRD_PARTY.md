@@ -4,7 +4,7 @@
 
 | 内容 | 来源 | 许可 | 是否随本仓库分发 |
 | --- | --- | --- | --- |
-| 上游游戏《24 层魔塔》HTML5 复刻版（`arcxingye/MagicTower`） | GitHub，固定提交 `3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9e` | **上游仓库没有顶层 LICENSE 文件** | **否**。由 `scripts/fetch-game.mjs` 在使用者本机获取到 `vendor/magic-tower`（已被 `.gitignore` 忽略） |
+| 上游游戏《24 层魔塔》HTML5 复刻版（`arcxingye/MagicTower`） | GitHub，固定提交 `3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9` | **上游仓库没有顶层 LICENSE 文件** | **否**。由 `scripts/fetch-game.mjs` 在使用者本机获取到 `vendor/magic-tower`（已被 `.gitignore` 忽略） |
 | 游戏页面加载的 `libs/thirdparty/mid.min.js` | 上游仓库自带 | 未在本仓库中核实 | 否（随上游游戏一起获取） |
 | `ajv` 8.20.0（JSON Schema 校验）及其依赖 `fast-deep-equal` 3.1.3、`fast-uri` 3.1.9、`json-schema-traverse` 1.0.0、`require-from-string` 2.0.2 | npm | MIT / MIT / BSD-3-Clause / MIT / MIT | 否（`npm ci` 安装，版本由 `package-lock.json` 锁定） |
 | `playwright` 1.66.1 与 `playwright-core` 1.66.1（启动浏览器） | npm | Apache-2.0 | 否（`npm ci` 安装） |

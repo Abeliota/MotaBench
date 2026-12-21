@@ -10,7 +10,7 @@ function mkRun(dir, { mode = 'structured', objective = 'clear', model = 'm', age
   const d = path.join(dir, `${mode}-${objective}-${model}-${reason}-${caseId || 'main'}-${Math.random().toString(36).slice(2, 6)}`);
   fs.mkdirSync(d, { recursive: true });
   const report = {
-    schema: 'motabench.report/1', mode, objective, run: { development, case_id: diag ? diag.case_id : null },
+    schema: 'motabench.report/2', report_semantics: { version: 'motabench.report-semantics/2' }, mode, objective, run: { development, case_id: diag ? diag.case_id : null },
     termination: { reason }, outcome: { cleared, native_score: score ? { total: score } : null, true_final_hp: score ? 900 : null },
     time: { wall_time_sec: 100 }, milestones: { completed: [], total: 10 }, counts: { atomic_inputs: 50 }, costs: [], diagnostics: diag,
   };
@@ -109,4 +109,18 @@ test('non-report files and broken json are reported, not silently dropped', (t) 
   fs.writeFileSync(path.join(dir, 'report.json'), '{ not json');
   const a = aggregate([dir]);
   assert.equal(a.files_with_errors.length, 1);
+});
+
+test('reports with the legacy schema (/1: final_stats.hp took the display value) are excluded and listed, never mixed with /2', (t) => {
+  const dir = tmpDir(t, 'motabench-agg-');
+  mkRun(dir, { cleared: true, score: 1100 });
+  const legacyDir = path.join(dir, 'legacy-run');
+  fs.mkdirSync(legacyDir, { recursive: true });
+  fs.writeFileSync(path.join(legacyDir, 'report.json'), JSON.stringify({ schema: 'motabench.report/1', mode: 'structured', objective: 'clear', run: { development: false }, termination: { reason: 'win' }, outcome: { cleared: true, native_score: { total: 999999 } }, time: {}, milestones: { completed: [], total: 10 }, counts: {}, costs: [] }));
+  const a = aggregate([dir]);
+  assert.equal(a.files_loaded, 1);
+  assert.equal(a.groups[0].trials_total, 1); // 旧口径报告不进入分组
+  assert.equal(a.legacy_reports_excluded.length, 1);
+  assert.match(a.legacy_reports_excluded[0], /legacy-run/);
+  assert.ok(renderAggregate(a).includes('旧口径'));
 });

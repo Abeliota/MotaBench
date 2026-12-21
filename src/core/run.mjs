@@ -9,6 +9,10 @@ import { Budgets, WallClock } from './budget.mjs';
 import { evaluateMilestones, deltaOf, computeOutcome, highestFloor, aggregateLedger } from './judge.mjs';
 import { heroHash } from '../game/state.mjs';
 import { writeManifest, writeReports } from '../report/report.mjs';
+import { publicActionResponse, publicObservationResponse, publicToolResponse } from '../protocol/public.mjs';
+import { SimManager } from '../tools/sim.mjs';
+import { dispatchInput } from './dispatch.mjs';
+import { BENCH_VERSION, PROTOCOL_VERSION, RULES_VERSION } from '../lib/config.mjs';
 
 export class RequestError extends Error {
   constructor(status, code, message, details) {
@@ -18,8 +22,6 @@ export class RequestError extends Error {
     this.details = details || null;
   }
 }
-
-const VISUAL_ONLY_META = ['state_version', 'run_id', 'mode', 'objective', 'protocol_version'];
 
 export class Run {
   constructor(opts) {
@@ -63,6 +65,7 @@ export class Run {
     this.checkpointEvery = opts.budgetProfile.checkpoint_every_inputs || 25;
     this.svOffset = 0; // 断点恢复后：让 state_version 在恢复点之后继续单调递增（新页面的计数从 0 开始）
     this.lastCheckpointIndex = -1;
+    this.checkpointDeferred = false; // 上一次检查点因界面打开被推迟：到下一个自由移动边界补上
     this.deadlineTimer = null;
     this.interventions = []; // 人工干预记录（应为空）
     this.toolLog = [];
@@ -161,9 +164,10 @@ export class Run {
     this.countRequest();
     this.budgets.counters.observation_queries += 1;
     const obs = await this.buildObservation({ view_floor });
-    this.appendTrajectory({ type: 'observation', t: new Date().toISOString(), i: this.inputIndex, state_version: this.stateVersion, view_floor, request_id: requestId, mode: this.modeDef.observation });
+    this.appendTrajectory({ type: 'observation', t: new Date().toISOString(), i: this.inputIndex, state_version: this.stateVersion, view_floor, request_id: requestId, via: requestId && String(requestId).startsWith('rpc:') ? 'rpc' : 'http', mode: this.modeDef.observation });
     const finished = await this.settleBudgets('observation_request');
-    return { observation: obs, state_version: this.stateVersion, finished, result: finished ? this.publicResult() : null };
+    // 发给考生之前按模式裁剪（visual：截图 + 协议元数据）
+    return publicObservationResponse(this, { observation: obs, state_version: this.stateVersion, finished, result: finished ? this.publicResult() : null });
   }
 
   // ---------- 动作 ----------
@@ -176,8 +180,8 @@ export class Run {
         throw new RequestError(400, 'invalid_request', 'request_id must be a string of 8..128 characters');
       }
       if (this.processedRequests.has(requestId)) {
-        // 重复传输的同一请求：返回首次结果，不重复执行、不重复扣预算
-        return { ...this.processedRequests.get(requestId), duplicate: true };
+        // 重复传输的同一请求：返回首次结果（或再次抛出首次的错误），不重复执行、不重复扣预算
+        return this.duplicateResponse(requestId);
       }
       // 会话校验：请求自带的 run_id 必须属于当前令牌的对局，避免把一局的状态版本用到另一局
       if (body.run_id != null && body.run_id !== this.id) {
@@ -197,13 +201,20 @@ export class Run {
       let plan;
       try {
         const ui = await this.currentUi();
-        plan = planAction(body.action, { ui, hero: this.lastProgress?.hero, allowedTypes: this.modeDef.allowed_action_types, semanticActions: this.modeDef.capabilities.semantic_actions });
+        plan = planAction(body.action, { ui, hero: this.lastProgress?.hero, allowedTypes: this.allowedActionTypes(), semanticActions: this.modeDef.capabilities.semantic_actions });
       } catch (e) {
-        if (e instanceof ActionError) { this.countInvalid(); throw new RequestError(400, 'invalid_action', e.message, e.details); }
+        if (e instanceof ActionError) {
+          this.countInvalid();
+          // visual 模式：依赖游戏状态（例如是否有界面打开）的错误说明不发给考生，避免用错误消息探测游戏状态
+          const message = this.modeDef.observation === 'screenshot_only' && e.kind === 'state' ? 'action is not applicable in the current game state' : e.message;
+          const err = new RequestError(400, 'invalid_action', message, this.modeDef.observation === 'screenshot_only' ? null : e.details);
+          err.kind = e.kind;
+          throw err;
+        }
         throw e;
       }
       if (body.action.type === 'answer') {
-        return this.storeResponse(requestId, await this.handleAnswer(body.action));
+        return this.storeResponse(requestId, await this.handleAnswer(body.action, requestId));
       }
       const exhausted = this.budgets.exhausted();
       if (exhausted.length || !this.budgets.canAffordInputs(plan.inputs.length)) {
@@ -222,7 +233,12 @@ export class Run {
 
   // request_id 幂等（动作、工具调用、代码运行共用）：同一标识的重试返回首次结果，不重复执行、不重复扣预算
   hasProcessed(requestId) { return typeof requestId === 'string' && requestId.length >= 8 && this.processedRequests.has(requestId); }
-  duplicateResponse(requestId) { return { ...this.processedRequests.get(requestId), duplicate: true }; }
+  // 首次处理以错误结束的请求：重试时再次得到同一个错误（而不是把错误体当作 200 结果返回，也不是重新执行）
+  duplicateResponse(requestId) {
+    const cached = this.processedRequests.get(requestId);
+    if (cached && cached.error) throw new RequestError(cached.error.status, cached.error.code, cached.error.message, cached.error.details);
+    return { ...cached, duplicate: true };
+  }
   rememberResponse(requestId, res) {
     if (typeof requestId === 'string' && requestId.length >= 8 && requestId.length <= 128 && !this.processedRequests.has(requestId)) {
       this.processedRequests.set(requestId, res);
@@ -262,7 +278,8 @@ export class Run {
     // 对局已结束（胜利/死亡/到达目标）时页面已经关闭，不能再读取观测；结果以 result 返回
     const finished = this.state === 'finished';
     const observation = finished ? null : await this.buildObservation({});
-    return {
+    // 发给考生之前按模式裁剪：visual 只得到输入数与截图；其余模式的事件列表不含裁判内部事件
+    return publicActionResponse(this, {
       state_version: this.stateVersion,
       action_result: {
         inputs_planned: plan.inputs.length,
@@ -276,15 +293,18 @@ export class Run {
       observation,
       finished,
       result: finished ? this.publicResult() : null,
-    };
+    });
+  }
+
+  // 本局允许的动作类型：诊断题的动作空间限定为 oracle 覆盖的范围（不含瞬移）；经典主卷不受影响
+  allowedActionTypes() {
+    const types = this.modeDef.allowed_action_types;
+    return this.caseSpec ? types.filter((t) => t !== 'teleport') : types;
   }
 
   async execOne(input, action, requestId) {
-    let r;
-    if (input.kind === 'teleport') r = await this.page.teleport(input.x, input.y);
-    else if (input.kind === 'click') r = await this.page.clickCell(input.x, input.y);
-    else if (this.modeDef.observation === 'screenshot_only') r = await this.page.pressKey(input.code);
-    else r = await this.page.act(input);
+    // 统一输入分派：与断点恢复的重放、离线回放验证走同一条路径
+    const r = await dispatchInput(this.page, input, { visual: this.modeDef.observation === 'screenshot_only' });
     if (!r || !r.entry) {
       // 没有登记到输入（例如按键被忽略）：不产生轨迹条目，也不计数
       return { entry: { category: 'ignored', input }, events: [], tips: [], delta: {}, judgeStopped: null };
@@ -296,7 +316,16 @@ export class Run {
     // 动作预算以适配器实际执行的原子输入为准（含本局恢复后重放的部分由 resume 处理）
     this.budgets.counters.atomic_inputs = Math.max(this.budgets.counters.atomic_inputs, this.inputIndex + 1);
     for (const e of events) if (e.type === 'item_get' && e.item) this.obtainedItems.add(e.item);
-    const delta = deltaOf(r.before, progress.hero);
+    // 终局展示性覆写：引擎把 HP 字段改成"攻击+防御"用于显示结局文字。真实的资源变化以覆写之前的状态为准，
+    // 覆写本身单独记录，不进入资源差分与战斗账本（否则会被统计成一次回血）。
+    const cap = events.find((e) => e.type === 'scoring_state_captured');
+    let after = progress.hero;
+    let displayOverride = null;
+    if (cap) {
+      displayOverride = { hp_real: cap.hp, hp_display: progress.hero.hp, atk: cap.atk, def: cap.def, note: '终局脚本 setValue status:hp = atk+def（仅展示）' };
+      after = { ...progress.hero, hp: cap.hp };
+    }
+    const delta = deltaOf(r.before, after);
     this.inputIndex += 1;
     this.stateVersion = (await this.page.stateVersion()) + this.svOffset;
     this.lastProgress = progress;
@@ -305,6 +334,7 @@ export class Run {
       type: 'input', i: this.inputIndex, t: new Date().toISOString(), state_version: this.stateVersion, request_id: requestId || null,
       action: action || null, input, category: r.entry.category, moved: r.entry.moved, floor_before: r.entry.floor_before, floor_after: r.entry.floor_after,
       before: r.before, after: progress.hero, delta, hero_hash: hh, events, tips, duration_ms: r.entry.duration_ms || null, blocked: !!r.entry.blocked,
+      ...(displayOverride ? { display_override: displayOverride } : {}),
     };
     this.appendTrajectory(entry);
     this.ledgerEntries.push(entry);
@@ -329,26 +359,33 @@ export class Run {
     this.pageErrors.push(...(this.page.pageErrors || []));
     this.page.pageErrors = [];
     if (this.pageErrors.length && this.pageErrors.length < 5) this.env.log?.('warn', `run ${this.id}: page error`, this.pageErrors[this.pageErrors.length - 1]);
-    if (this.inputIndex - this.lastCheckpointIndex >= this.checkpointEvery) await this.checkpoint();
+    // 周期性检查点；若上一次因界面打开被推迟，则到下一个自由移动边界立即补上
+    if (this.inputIndex - this.lastCheckpointIndex >= this.checkpointEvery || this.checkpointDeferred) await this.checkpoint();
     return { entry: r.entry, events, tips, delta, judgeStopped: null };
   }
 
-  async handleAnswer(action) {
+  async handleAnswer(action, requestId = null) {
     if (!this.caseSpec?.acceptsAnswer) {
-      this.countInvalid();
+      this.countInvalid('answer_not_accepted');
       throw new RequestError(400, 'invalid_action', 'answer actions are only accepted in diagnostic cases');
     }
-    this.appendTrajectory({ type: 'answer', t: new Date().toISOString(), i: this.inputIndex, value: action.value });
+    this.appendTrajectory({ type: 'answer', t: new Date().toISOString(), i: this.inputIndex, value: action.value, request_id: requestId });
     const verdict = await this.caseSpec.acceptsAnswer(action.value, this);
     this.lastAnswer = verdict;
+    if (verdict.final) await this.finish('answer_submitted', { triggered_by: 'answer', verdict });
     if (verdict.final) await this.finish('answer_submitted', { triggered_by: 'answer', verdict });
     return { state_version: this.stateVersion, answer_result: { received: true, final: !!verdict.final, solved: verdict.final ? !!verdict.solved : undefined }, finished: this.state === 'finished', result: this.state === 'finished' ? this.publicResult() : null };
   }
 
   // ---------- 预算 ----------
-  countRequest() { this.budgets.counters.requests += 1; }
-  countInvalid() {
+  // 请求计数全部写入轨迹（status / capabilities 也要记）：断点恢复时据此重建检查点之后的计数
+  countRequest(kind = 'request') {
+    this.budgets.counters.requests += 1;
+    if (kind !== 'request') this.appendTrajectory({ type: 'status_request', t: new Date().toISOString(), i: this.inputIndex, endpoint: kind });
+  }
+  countInvalid(code = 'invalid_request') {
     this.budgets.counters.invalid_requests += 1;
+    this.appendTrajectory({ type: 'invalid_request', t: new Date().toISOString(), i: this.inputIndex, code });
     // 无效请求预算耗尽：在返回本次 4xx 之后结束对局（不等待考生发出下一个请求）
     const max = this.budgets.profile.max_invalid_requests;
     if (max != null && this.budgets.counters.invalid_requests >= max && this.state === 'running') {
@@ -380,15 +417,30 @@ export class Run {
   }
 
   // ---------- 工具 / 代码 ----------
+  // 本局专属的模拟器（模拟页、分支表、TTL、辅助设置与诊断题楼层替换都属于本局；其他局不可见）
+  simManager() {
+    if (!this.sim) this.sim = new SimManager({ browser: this.env.browser, gameUrl: this.env.gameUrl, aux: this.aux, pageRoute: this.caseSpec?.pageRoute || null, log: this.env.log });
+    return this.sim;
+  }
+
+  async closeSim() {
+    if (this.sim) { await this.sim.close().catch(() => {}); this.sim = null; }
+  }
+
   async useTool(name, args, requestId) {
     return this.enqueue(async () => {
       this.assertRunning();
-      // 与动作相同的 request_id 幂等：连接被重置后的重试不会让工具执行两次、扣两次预算
+      // 与动作相同的 request_id 幂等：连接被重置后的重试不会让工具执行两次、扣两次预算（首次失败也一样：再次得到同一个错误）
       if (this.hasProcessed(requestId)) return this.duplicateResponse(requestId);
       await this.assertBudgetNotExhausted('tool_request');
       this.countRequest();
-      const res = await this.toolLocked(name, args, requestId);
-      return this.rememberResponse(requestId, res);
+      try {
+        const res = await this.toolLocked(name, args, requestId);
+        return this.rememberResponse(requestId, res);
+      } catch (e) {
+        if (e instanceof RequestError) this.rememberResponse(requestId, { error: { status: e.status, code: e.code, message: e.message, details: e.details ?? null } });
+        throw e;
+      }
     });
   }
 
@@ -397,7 +449,7 @@ export class Run {
     return this.enqueue(async () => {
       this.assertRunning();
       this.budgets.counters.rpc_calls = (this.budgets.counters.rpc_calls || 0) + 1;
-      return this.toolLocked(name, args, requestId);
+      return this.toolLocked(name, args, requestId, { via: 'rpc' });
     });
   }
 
@@ -405,7 +457,9 @@ export class Run {
     return { run_id: this.id, state_version: this.stateVersion, input_index: this.inputIndex, mode: this.mode, objective: this.objective, remaining_budget: this.budgets.publicView() };
   }
 
-  async toolLocked(name, args, requestId) {
+  async toolLocked(name, args, requestId, opts = {}) {
+    // via：http（考生 HTTP 请求，已计请求）或 rpc（code 模式程序内的调用，计 rpc_calls，不计 HTTP 请求）
+    const via = opts.via || (typeof requestId === 'string' && requestId.startsWith('rpc:') ? 'rpc' : 'http');
     const caps = this.modeDef.capabilities;
     if (name === 'damage' && !caps.damage_calculator) throw this.forbiddenTool('damage_calculator');
     if ((name === 'simulate' || name === 'release_branch') && !caps.branch_simulation) throw this.forbiddenTool('branch_simulation');
@@ -415,16 +469,50 @@ export class Run {
       await this.finish('budget_exhausted', { budgets: this.budgets.exhausted(), triggered_by: 'tool_request' });
       throw new RequestError(409, 'budget_exhausted', 'tool call budget exhausted', { termination_reason: this.termination?.reason });
     }
-    const result = await this.env.simManager().call({ run: this, name, args });
-    c.tool_calls += 1;
-    if (name === 'damage') c.damage_calls += 1; else c.sim_calls += 1;
-    c.sim_atomic_inputs += result.atomic_inputs || 0;
-    if (result.branch_created) c.sim_branches_created += 1;
-    c.sim_steps_returned += result.steps_returned || 0;
-    this.toolLog.push({ t: new Date().toISOString(), i: this.inputIndex, name, args, summary: result.summary });
-    this.appendTrajectory({ type: 'tool', t: new Date().toISOString(), i: this.inputIndex, name, args, summary: result.summary, atomic_inputs: result.atomic_inputs || 0, request_id: requestId });
+    let result;
+    try {
+      result = await this.simManager().call({ run: this, name, args });
+    } catch (e) {
+      this.settleFailedTool(name, args, requestId, e, via);
+      throw e;
+    }
+    // HTTP 与 code 模式 RPC 共用同一出口：模拟结果里的勇士状态与事件在发给考生之前裁剪
+    result.response = publicToolResponse(result.response);
+    // 计数同时写入轨迹条目（counted）：断点恢复时据此重建
+    const counted = { tool_calls: 1, [name === 'damage' ? 'damage_calls' : 'sim_calls']: 1, sim_atomic_inputs: result.atomic_inputs || 0, ...(result.branch_created ? { sim_branches_created: 1 } : {}), sim_steps_returned: result.steps_returned || 0 };
+    for (const [k, v] of Object.entries(counted)) c[k] += v;
+    this.toolLog.push({ t: new Date().toISOString(), i: this.inputIndex, name, args, summary: result.summary, status: 'ok' });
+    this.appendTrajectory({ type: 'tool', t: new Date().toISOString(), i: this.inputIndex, name, args, summary: result.summary, atomic_inputs: result.atomic_inputs || 0, request_id: requestId, via, status: 'ok', counted });
     const finished = await this.settleBudgets('tool_request');
     return finished ? { ...result.response, finished: true, result: this.publicResult() } : result.response;
+  }
+
+  // 工具调用失败的结算。两种情况分开记：
+  //   - 参数校验失败（尚未执行任何模拟输入）：计为一次无效请求，不扣工具调用与模拟输入；
+  //   - 开始执行后失败：已执行的模拟输入照常计费、计一次工具调用，并在轨迹里记录原因、失败位置与已执行数量。
+  // 两种情况都不改变真实对局状态（模拟只在模拟页里进行）。
+  async settleFailedTool(name, args, requestId, e, via = 'http') {
+    const c = this.budgets.counters;
+    const acc = e?.simAccounting;
+    const entry = { t: new Date().toISOString(), i: this.inputIndex, name, args, request_id: requestId, via, status: 'failed', error: { code: e?.code || 'error', message: e?.message || String(e) } };
+    if (!acc || !acc.execution_started) {
+      this.countInvalid('invalid_tool_arguments');
+      entry.failure_kind = 'validation';
+      entry.charged = { invalid_requests: 1 };
+    } else {
+      const counted = { tool_calls: 1, sim_calls: 1, sim_atomic_inputs: acc.atomic_inputs };
+      for (const [k, v] of Object.entries(counted)) c[k] += v;
+      entry.failure_kind = 'after_execution_started';
+      entry.failed_at = acc.failed_at;
+      entry.executed_atomic_inputs = acc.atomic_inputs;
+      entry.charged = counted;
+      entry.counted = counted;
+      e.details = { ...(e?.details || {}), executed_atomic_inputs: acc.atomic_inputs, charged: counted };
+    }
+    this.toolLog.push(entry);
+    this.appendTrajectory({ type: 'tool', ...entry });
+    // 已执行的模拟输入可能恰好把预算推到上限：对局随之结束
+    if (acc?.execution_started && await this.settleBudgets('tool_request')) e.details = { ...e.details, run_finished: true, termination_reason: this.termination?.reason };
   }
 
   // ---------- 工作区（code 模式） ----------
@@ -444,7 +532,7 @@ export class Run {
     walk('');
     return out;
   }
-  writeWorkspaceFile(relPath, content) {
+  writeWorkspaceFile(relPath, content, requestId = null) {
     this.assertWorkspace();
     if (typeof relPath !== 'string' || relPath.length === 0 || relPath.length > 200) throw new RequestError(400, 'invalid_arguments', 'path is required');
     if (typeof content !== 'string') throw new RequestError(400, 'invalid_arguments', 'content must be a string');
@@ -458,7 +546,7 @@ export class Run {
     if (!abs.startsWith(this.workspaceDir + path.sep)) throw new RequestError(400, 'invalid_arguments', 'path escapes the workspace');
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, content);
-    this.appendTrajectory({ type: 'workspace_write', t: new Date().toISOString(), i: this.inputIndex, path: clean, bytes: Buffer.byteLength(content) });
+    this.appendTrajectory({ type: 'workspace_write', t: new Date().toISOString(), i: this.inputIndex, path: clean, bytes: Buffer.byteLength(content), request_id: requestId });
     return { path: clean, bytes: Buffer.byteLength(content) };
   }
 
@@ -481,10 +569,9 @@ export class Run {
         throw new RequestError(409, 'budget_exhausted', 'code run budget exhausted');
       }
       const result = await this.env.codeRunner.run({ run: this, body });
-      c.code_runs += 1;
-      c.code_wall_time_sec += result.wall_time_sec;
-      if (result.status !== 'ok') c.code_failed_runs += 1;
-      this.appendTrajectory({ type: 'code_run', t: new Date().toISOString(), i: this.inputIndex, request_id: requestId, summary: result.summary, wall_time_sec: result.wall_time_sec, status: result.status, enforcement: result.enforcement });
+      const counted = { code_runs: 1, code_wall_time_sec: result.wall_time_sec, code_failed_runs: result.status !== 'ok' ? 1 : 0, rpc_calls: result.summary.rpc_calls || 0 };
+      for (const [k, v] of Object.entries(counted)) c[k] += v;
+      this.appendTrajectory({ type: 'code_run', t: new Date().toISOString(), i: this.inputIndex, request_id: requestId, summary: result.summary, wall_time_sec: result.wall_time_sec, status: result.status, enforcement: result.enforcement, counted });
       const finished = await this.settleBudgets('code_request');
       return this.rememberResponse(requestId, finished ? { ...result.response, finished: true, result: this.publicResult() } : result.response);
     });
@@ -517,18 +604,40 @@ export class Run {
   }
 
   // ---------- 检查点 / 终局 ----------
+  checkpointPath() { return path.join(this.dir, 'state', 'checkpoint.json'); }
+  // 检查点只在"自由移动、无界面"的边界保存快照：打开中的对话 / 商店 / 菜单无法从快照忠实恢复。
+  // 界面打开时推迟到下一个自由移动边界；若此时还没有任何检查点（开局即在剧情对话中），
+  // 则先写一个"全新开局"标记（snapshot = null），恢复时从开局重放全部输入。
   async checkpoint() {
-    const snap = await this.page.snapshot();
+    const ui = await this.page.uiState();
+    if (ui.id !== null) {
+      this.checkpointDeferred = true;
+      if (!fs.existsSync(this.checkpointPath())) this.writeCheckpoint({ snapshot: null, fresh_start: true });
+      return false;
+    }
+    this.checkpointDeferred = false;
+    this.writeCheckpoint({ snapshot: await this.page.snapshot(), fresh_start: false });
+    return true;
+  }
+
+  writeCheckpoint({ snapshot, fresh_start }) {
+    // 最近处理过的请求（含首次响应）：恢复后同一 request_id 的重试仍被识别为重复，不会再次执行
+    const processed = [];
+    for (const [id, res] of this.processedRequests) {
+      const json = JSON.stringify(res);
+      processed.push([id, json.length > 262144 ? { error: { status: 409, code: 'duplicate_request', message: 'this request_id was already processed before the run was resumed; the original response is too large to keep, use a new request_id', details: null } } : res]);
+    }
     const cp = {
-      format: 'motabench.checkpoint/1', run_id: this.id, input_index: this.inputIndex, state_version: this.stateVersion, t: new Date().toISOString(),
-      snapshot: snap, counters: this.budgets.counters, milestones: Object.fromEntries(this.milestonesDone), obtained: [...this.obtainedItems],
+      format: 'motabench.checkpoint/2', run_id: this.id, input_index: this.inputIndex, state_version: this.stateVersion, t: new Date().toISOString(),
+      snapshot, fresh_start: !!fresh_start, counters: this.budgets.counters, milestones: Object.fromEntries(this.milestonesDone), obtained: [...this.obtainedItems],
+      processed: processed.slice(-50),
       wall: { started_at: this.startedAtIso(), elapsed_sec: this.wallClock.elapsedSec(), excluded_sec: this.wallClock.excludedSec },
     };
     const tmp = path.join(this.dir, 'state', 'checkpoint.json.tmp');
     fs.writeFileSync(tmp, JSON.stringify(cp));
-    fs.renameSync(tmp, path.join(this.dir, 'state', 'checkpoint.json'));
+    fs.renameSync(tmp, this.checkpointPath());
     this.lastCheckpointIndex = this.inputIndex;
-    this.appendTrajectory({ type: 'checkpoint', t: cp.t, i: this.inputIndex });
+    this.appendTrajectory({ type: 'checkpoint', t: cp.t, i: this.inputIndex, fresh_start: !!fresh_start });
   }
 
   startedAtIso() { return this.wallClock.startedAt ? new Date(this.wallClock.startedAt).toISOString() : null; }
@@ -566,6 +675,8 @@ export class Run {
       try { this.diag = await this.caseSpec.evaluate(this, { judge, progress: this.lastProgress, details }); } catch (e) { this.env.log?.('error', 'diagnostic evaluate failed', e); this.diag = { error: String(e && e.message || e) }; }
     }
     const outcome = computeOutcome({ judge, lastProgress: this.lastProgress, terminationReason: reason, objectives: this.env.objectives });
+    // 真实最终资源：成功局取计分状态（展示性覆写之前），其余取引擎最后的真实状态
+    const realFinalHero = outcome.final_stats_source === 'scoring_state' ? judge.scoring_state.hero : (this.lastProgress?.hero || null);
     this.termination = {
       reason, at: this.finishedAt.toISOString(), triggered_by: details.triggered_by || null, budgets: details.budgets || null,
       detail: details.reason || null, unsolvable_claim: details.unsolvable_claim || null,
@@ -577,7 +688,10 @@ export class Run {
       milestones: { version: this.env.milestonesDef.version, completed: [...this.milestonesDone.entries()].map(([id, v]) => ({ id, label: this.env.milestonesDef.milestones.find((m) => m.id === id)?.label, input_index: v.input_index })), total: this.env.milestonesDef.milestones.length },
       highest_floor: highestFloor(this.lastProgress, this.env.floorOrder),
       ledger: aggregateLedger(this.ledgerEntries),
-      resources_final: this.lastProgress?.hero || null,
+      resources_final: realFinalHero,
+      resources_final_source: outcome.final_stats_source,
+      // 引擎最终的真实页面状态（含终局展示覆写）与回放哈希照常保留在终局快照里，不因报告口径而改动
+      engine_final_hero: this.lastProgress?.hero || null,
       usage: this.budgets.usage,
       diagnostics: this.diag,
       wall_time_sec: Math.round(this.wallClock.elapsedSec() * 1000) / 1000,
@@ -586,6 +700,7 @@ export class Run {
     await this.writeManifestFiles();
     await writeReports(this, path.join(this.dir));
     this.appendTrajectory({ type: 'finish', t: this.finishedAt.toISOString(), i: this.inputIndex, termination: this.termination, outcome: { cleared: outcome.cleared, ending: outcome.ending, native_score: outcome.native_score } });
+    await this.closeSim();
     await this.page.close().catch(() => {});
     return this.termination;
   }
@@ -600,6 +715,12 @@ export class Run {
       true_final_hp: this.result.true_final_hp,
       display_score_hp: this.result.display_score_hp,
       final_stats: this.result.final_stats,
+      // 真实最终资源的来源（成功局 = 计分状态），以及最终战斗的实测数据与计分异常提示；不含任何参考路线或裁判内部状态
+      final_stats_source: this.result.final_stats_source,
+      final_stats_note: this.result.final_stats_note,
+      final_battle: this.result.final_battle,
+      terminal_display_state: this.result.terminal_display_state,
+      anomalies: this.result.anomalies,
       milestones_completed: this.result.milestones.completed.length,
       highest_floor: this.result.highest_floor,
       // 诊断结果对候选只公开"是否通过 / 是否最优 / 自己的路线摘要"；oracle、期望值与参考路线只进入管理侧报告
@@ -622,65 +743,205 @@ export class Run {
     await this.checkpoint().catch((e) => this.env.log?.('error', 'checkpoint on shutdown failed', e));
     this.wallClock.pause();
     this.pausedAt = new Date();
+    await this.closeSim();
     await this.page.close().catch(() => {});
     await this.writeManifestFiles().catch((e) => this.env.log?.('warn', 'manifest write on shutdown failed', e));
   }
 
-  /** 断点恢复：继续同一局（同一 run_id、累计预算、动作日志）。从最近检查点恢复引擎状态并重放其后的原子输入。 */
+  /** 断点恢复：继续同一局（同一 run_id、累计预算、动作日志）。
+   *  规则 / 预算 / 辅助设置 / 版本按创建时的记录恢复并做兼容性检查；从最近的自由移动检查点恢复引擎状态（或从全新开局），
+   *  用统一的输入分派重放其后的原子输入并逐步核对状态；不一致时以基础设施错误显式结束，不静默继续。 */
   static async resume(opts) {
     const { runId, env } = opts;
     const dir = path.join(env.runsDir, runId);
-    if (!fs.existsSync(path.join(dir, 'state', 'checkpoint.json'))) throw new RequestError(404, 'run_not_found', `no checkpoint for run ${runId}`);
+    const cpPath = path.join(dir, 'state', 'checkpoint.json');
+    if (!fs.existsSync(cpPath)) throw new RequestError(404, 'run_not_found', `no checkpoint for run ${runId}`);
     // 已结束的对局不能恢复：终局快照在 finish() 中写出
     if (fs.existsSync(path.join(dir, 'state', 'final-snapshot.json'))) throw new RequestError(409, 'invalid_state', `run ${runId} is already finished and cannot be resumed`);
-    const cp = JSON.parse(fs.readFileSync(path.join(dir, 'state', 'checkpoint.json'), 'utf8'));
+    const cp = JSON.parse(fs.readFileSync(cpPath, 'utf8'));
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
     const lines = fs.readFileSync(path.join(dir, 'trajectory.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     const inputs = lines.filter((l) => l.type === 'input');
+    // 兼容性检查：规则（游戏树）与协议版本必须一致；预算与辅助设置用创建时冻结的取值，并记录与当前配置的差异
+    const compat = resumeCompatibility(manifest, env);
+    if (compat.problems.length) throw new RequestError(409, 'resume_incompatible', `run ${runId} cannot be resumed: ${compat.problems.join('; ')}`, { problems: compat.problems });
     // 先备份原轨迹，再构造 Run（keepFiles：不清空轨迹文件，继续追加）
     fs.copyFileSync(path.join(dir, 'trajectory.jsonl'), path.join(dir, 'state', `trajectory-before-resume-${Date.now()}.jsonl`));
     const run = new Run({
-      id: runId, mode: manifest.mode, objective: manifest.objective, modeDef: env.getMode(manifest.mode), aux: manifest.classic_ui_aux.values,
-      budgetProfile: env.getBudgetProfile(manifest.budget.profile), identity: manifest.identity, label: manifest.label, caseSpec: opts.caseSpec || null,
+      id: runId, mode: manifest.mode, objective: manifest.objective, modeDef: env.getMode(manifest.mode), aux: compat.aux,
+      budgetProfile: compat.budget, identity: manifest.identity, label: manifest.label, caseSpec: opts.caseSpec || null,
       development: manifest.run.development, env, keepFiles: true,
     });
     run.tokens = { candidate: opts.candidateToken };
-    run.page = await GamePage.create({ browser: env.browser, gameUrl: env.gameUrl, role: 'real', pageRoute: run.caseSpec?.pageRoute });
-    await run.page.startGame({ aux: run.aux });
-    if (run.caseSpec?.applyInitialState) await run.caseSpec.applyInitialState(run);
-    await run.page.restore(cp.snapshot);
-    await run.page.waitStable();
-    // 重放检查点之后的输入
-    const after = inputs.filter((l) => l.i > cp.input_index);
-    for (const l of after) {
-      await run.page.act(l.input).catch((e) => env.log?.('warn', `resume replay input ${l.i} failed`, e));
-    }
-    await run.page.drainLog();
-    run.lastProgress = await run.page.progress();
-    run.layout = await run.page.layout();
-    run.inputIndex = inputs.length;
-    run.stateVersion = cp.state_version + after.length;
-    run.svOffset = run.stateVersion - (await run.page.stateVersion());
-    run.milestonesDone = new Map(Object.entries(cp.milestones));
-    run.obtainedItems = new Set(cp.obtained || []);
-    run.ledgerEntries = inputs;
-    for (const l of lines) if (l.type === 'answer' || l.type === 'tool') run.toolLog.push(l);
-    run.budgets.counters = { ...run.budgets.counters, ...cp.counters };
-    run.budgets.counters.atomic_inputs = Math.max(run.budgets.counters.atomic_inputs, inputs.length);
-    run.metricBase = { ...cp.counters }; // 恢复点之前的引擎侧计数：之后 syncMetrics 以"基数 + 新页面计数"累计（新页面包含重放的尾部输入）
-    run.state = 'running';
     run.createdAt = new Date(manifest.run.created_at);
     run.wallClock.startedAt = Date.parse(cp.wall.started_at);
     run.wallClock.excludedSec = cp.wall.excluded_sec;
-    // 停机起点：正常关机用记录的暂停时刻；硬崩溃没有暂停记录，用轨迹里最后一条活动的时间作为估计
-    const lastActivityIso = manifest.run.paused_at || (lines.length ? lines[lines.length - 1].t : null) || cp.t;
-    const downtimeSec = (Date.now() - Date.parse(lastActivityIso)) / 1000;
-    run.wallClock.downtime.push({ from: lastActivityIso, to: new Date().toISOString(), sec: downtimeSec, excluded: run.wallClock.excludeDowntime, basis: manifest.run.paused_at ? 'paused_at' : 'last_trajectory_activity' });
-    if (run.wallClock.excludeDowntime) run.wallClock.excludedSec += downtimeSec;
-    run.resumed.push({ at: new Date().toISOString(), from_input_index: cp.input_index, replayed_inputs: after.length, downtime_sec: Math.round(downtimeSec) });
-    run.appendTrajectory({ type: 'resume', t: new Date().toISOString(), from_input_index: cp.input_index, replayed_inputs: after.length, downtime_sec: Math.round(downtimeSec), budget_policy: 'counters_preserved' });
-    run.scheduleDeadline();
-    await run.writeManifestFiles();
-    return run;
+    run.page = await GamePage.create({ browser: env.browser, gameUrl: env.gameUrl, role: 'real', pageRoute: run.caseSpec?.pageRoute });
+    const visual = run.modeDef.observation === 'screenshot_only';
+    try {
+      await run.page.startGame({ aux: run.aux });
+      if (run.caseSpec?.applyInitialState) await run.caseSpec.applyInitialState(run);
+      const fromSnapshot = !!cp.snapshot && !cp.fresh_start;
+      if (fromSnapshot) {
+        await run.page.restore(cp.snapshot);
+        await run.page.waitStable();
+      }
+      await run.page.drainLog();
+      await run.page.drainTips();
+      // 恢复点本身先与历史核对（有快照时）：恢复后的状态必须等于轨迹里该输入之后记录的状态
+      let check = { ok: true };
+      if (fromSnapshot) {
+        const rec = inputs.find((l) => l.i === cp.input_index);
+        if (rec) check = await compareWithRecord(run.page, rec, 'checkpoint_state_mismatch');
+      }
+      // 重放检查点之后的输入：与正常执行相同的分派路径，每一步核对状态哈希
+      const after = inputs.filter((l) => l.i > cp.input_index);
+      if (check.ok) check = await replayTail(run, after);
+      if (!check.ok) {
+        await failResume(run, cp, after.length, check);
+        throw Object.assign(new RequestError(409, 'resume_failed', `resume of run ${runId} failed validation at input ${check.i}: ${check.kind}`, { kind: check.kind, input_index: check.i }), { resumeFailedRun: run });
+      }
+      run.lastProgress = await run.page.progress();
+      run.layout = await run.page.layout();
+      // 重建检查点之后的全部提交状态：计数、已处理请求、里程碑、道具、账本、工具日志、自报用量
+      const tail = tailLines(lines, cp);
+      const rebuild = rebuildFromTail(run, cp, tail, inputs);
+      run.inputIndex = inputs.length;
+      run.stateVersion = cp.state_version + after.length;
+      run.svOffset = run.stateVersion - (await run.page.stateVersion());
+      run.lastCheckpointIndex = cp.input_index;
+      run.metricBase = { ...cp.counters }; // 恢复点之前的引擎侧计数：之后 syncMetrics 以"基数 + 新页面计数"累计（新页面包含重放的尾部输入）
+      run.state = 'running';
+      // 停机起点：正常关机用记录的暂停时刻；硬崩溃没有暂停记录，用轨迹里最后一条活动的时间作为估计
+      const lastActivityIso = manifest.run.paused_at || (lines.length ? lines[lines.length - 1].t : null) || cp.t;
+      const downtimeSec = (Date.now() - Date.parse(lastActivityIso)) / 1000;
+      run.wallClock.downtime.push({ from: lastActivityIso, to: new Date().toISOString(), sec: downtimeSec, excluded: run.wallClock.excludeDowntime, basis: manifest.run.paused_at ? 'paused_at' : 'last_trajectory_activity' });
+      if (run.wallClock.excludeDowntime) run.wallClock.excludedSec += downtimeSec;
+      run.resumed.push({ at: new Date().toISOString(), from_input_index: cp.input_index, replayed_inputs: after.length, validated_inputs: after.length, downtime_sec: Math.round(downtimeSec), status: 'ok', from: fromSnapshot ? 'checkpoint_snapshot' : 'fresh_start', compat: { notes: compat.notes, budget_changed: compat.budgetChanged }, counter_rebuild: rebuild });
+      run.appendTrajectory({ type: 'resume', t: new Date().toISOString(), from_input_index: cp.input_index, replayed_inputs: after.length, downtime_sec: Math.round(downtimeSec), status: 'ok', from: fromSnapshot ? 'checkpoint_snapshot' : 'fresh_start', compat_notes: compat.notes, counter_rebuild: rebuild, validated_inputs: after.length });
+      run.scheduleDeadline();
+      // 恢复完成即写一个新检查点（界面打开时按规则推迟）；重放的尾部若已到终局 / 目标，则直接结束
+      const judge = await run.page.judge();
+      if (judge.win || judge.lose) await run.finish(judge.win ? 'win' : 'death', { triggered_by: 'judge', judge });
+      else if (run.caseSpec?.reachedGoal && run.caseSpec.reachedGoal(run.lastProgress)) await run.finish('goal_reached', { triggered_by: 'goal' });
+      else await run.checkpoint().catch((e) => env.log?.('warn', 'checkpoint after resume deferred/failed', e));
+      await run.writeManifestFiles();
+      return run;
+    } catch (e) {
+      if (!e.resumeFailedRun) await run.page.close().catch(() => {});
+      throw e;
+    }
   }
+}
+
+// ---------- 断点恢复的辅助函数（纯函数或只依赖传入的 page） ----------
+
+function readRulesVersion() { return RULES_VERSION; }
+
+// 兼容性检查：规则 / 游戏树 / 协议版本不一致 → 不能恢复；预算表或评测版本变化 → 可以恢复，但按创建时冻结的取值并记录差异
+export function resumeCompatibility(manifest, env) {
+  const problems = [];
+  const notes = [];
+  if (manifest.rules_version !== readRulesVersion()) problems.push(`rules_version ${manifest.rules_version} differs from ${readRulesVersion()}`);
+  if (manifest.game?.tree_sha256 !== env.gameLock.tree_sha256) problems.push('the pinned game tree differs from the one recorded for this run');
+  if (String(manifest.protocol_version) !== PROTOCOL_VERSION) problems.push(`protocol_version ${manifest.protocol_version} differs from ${PROTOCOL_VERSION}`);
+  if (manifest.bench_version !== BENCH_VERSION) notes.push(`resumed with bench ${BENCH_VERSION} (the run was created with ${manifest.bench_version})`);
+  // 冻结的预算：manifest.budget = { profile, ...创建时的 profile 数值, is_validated_fair_budget, note }
+  const { is_validated_fair_budget, note, ...frozen } = manifest.budget;
+  let budgetChanged = false;
+  try {
+    const current = env.getBudgetProfile(manifest.budget.profile);
+    const diff = Object.keys(current).filter((k) => typeof current[k] !== 'object' && JSON.stringify(current[k]) !== JSON.stringify(frozen[k]));
+    if (diff.length) { budgetChanged = true; notes.push(`budget profile "${manifest.budget.profile}" changed since the run was created (${diff.join(', ')}); the run continues with the values frozen at creation`); }
+  } catch (e) {
+    notes.push(`budget profile "${manifest.budget.profile}" no longer exists in the current budget table; the run continues with the values frozen at creation`);
+  }
+  // 冻结的辅助设置
+  const aux = { ...(manifest.classic_ui_aux?.values || {}), preset: manifest.classic_ui_aux?.preset || 'unknown', note: manifest.classic_ui_aux?.note || null };
+  return { ok: problems.length === 0, problems, notes, budget: frozen, budgetChanged, aux };
+}
+
+async function compareWithRecord(page, rec, kind) {
+  const progress = await page.progress();
+  const actual = heroHash(progress);
+  if (actual === rec.hero_hash) return { ok: true };
+  return { ok: false, kind, i: rec.i, expected_hero_hash: rec.hero_hash, actual_hero_hash: actual, expected_hero: rec.after, actual_hero: progress.hero };
+}
+
+// 用统一的输入分派重放尾部输入，每步核对状态哈希；任何一步出错或不一致都显式返回（不吞掉错误）
+async function replayTail(run, entries) {
+  const visual = run.modeDef.observation === 'screenshot_only';
+  for (const l of entries) {
+    try {
+      await dispatchInput(run.page, l.input, { visual });
+      await run.page.waitStable();
+    } catch (e) {
+      return { ok: false, kind: 'replay_error', i: l.i, message: String(e?.message || e) };
+    }
+    await run.page.drainLog();
+    await run.page.drainTips();
+    const check = await compareWithRecord(run.page, l, 'state_mismatch');
+    if (!check.ok) return check;
+  }
+  return { ok: true };
+}
+
+// 恢复校验失败：以基础设施错误显式结束这一局（写轨迹、报告与终局快照），之后不能再恢复
+async function failResume(run, cp, replayed, check) {
+  const record = { at: new Date().toISOString(), from_input_index: cp.input_index, replayed_inputs: replayed, status: 'failed', ...check };
+  run.resumed.push(record);
+  run.appendTrajectory({ type: 'resume', ...record });
+  run.state = 'running';
+  await run.finish('infrastructure_error', { triggered_by: 'resume', reason: `resume validation failed (${check.kind}) at input ${check.i ?? cp.input_index}; the run was ended instead of continuing from an unverified state` });
+}
+
+// 检查点之后（轨迹里该检查点条目之后）的全部条目
+function tailLines(lines, cp) {
+  const idx = lines.findLastIndex((l) => l.type === 'checkpoint' && l.t === cp.t);
+  return idx >= 0 ? lines.slice(idx + 1) : lines;
+}
+
+// 从检查点计数 + 尾部轨迹重建服务端计数（每个请求 / 工具 / 代码运行 / 无效请求都在轨迹里有记录）
+export function rebuildCounters(base, tail, totalInputs) {
+  const c = { ...base };
+  const seen = new Set();
+  const addReq = (id) => { if (id == null || !seen.has(id)) { if (id != null) seen.add(id); c.requests += 1; } };
+  for (const l of tail) {
+    switch (l.type) {
+      case 'input': addReq(l.request_id); break; // 一个请求可能展开为多个原子输入：按 request_id 去重
+      case 'observation': addReq(null); c.observation_queries += 1; break; // 观测请求（含代码模式的 RPC 观测）都计一次请求
+      case 'status_request': addReq(null); break;
+      case 'invalid_request': c.invalid_requests += 1; break;
+      case 'tool': if (l.via !== 'rpc') addReq(l.request_id); for (const [k, v] of Object.entries(l.counted || {})) c[k] = (c[k] || 0) + v; break;
+      case 'code_run': addReq(l.request_id); for (const [k, v] of Object.entries(l.counted || {})) c[k] = (c[k] || 0) + v; break;
+      case 'workspace_write': addReq(l.request_id); c.workspace_writes += 1; break;
+      case 'usage_report': addReq(null); break;
+      case 'answer': addReq(l.request_id); break;
+      default: break;
+    }
+  }
+  c.atomic_inputs = Math.max(c.atomic_inputs, totalInputs);
+  return c;
+}
+
+// 把检查点之后的全部提交状态装回 Run 对象
+function rebuildFromTail(run, cp, tail, inputs) {
+  run.budgets.counters = { ...run.budgets.counters, ...rebuildCounters(cp.counters, tail, inputs.length) };
+  run.milestonesDone = new Map(Object.entries(cp.milestones || {}));
+  for (const l of tail) if (l.type === 'milestone') for (const id of l.milestones || []) if (!run.milestonesDone.has(id)) run.milestonesDone.set(id, { input_index: l.i, t: l.t });
+  run.obtainedItems = new Set(cp.obtained || []);
+  for (const l of inputs) if (l.i > cp.input_index) for (const e of l.events || []) if (e.type === 'item_get' && e.item) run.obtainedItems.add(e.item);
+  run.ledgerEntries = inputs;
+  run.toolLog = tail.filter((l) => l.type === 'answer' || l.type === 'tool');
+  // 已处理请求的去重表：检查点里保存的最近响应原样恢复；其余尾部请求的响应无法复原，以"重复请求"错误占位——保证不会再次执行
+  const stub = { error: { status: 409, code: 'duplicate_request', message: 'this request_id was already processed before the run was resumed; the original response is no longer available. Fetch a fresh observation and continue with a new request_id', details: null } };
+  for (const [id, res] of cp.processed || []) run.processedRequests.set(id, res);
+  for (const l of tail) {
+    const id = l.request_id;
+    if (typeof id === 'string' && id.length >= 8 && id.length <= 128 && !run.processedRequests.has(id) && ['input', 'tool', 'code_run', 'workspace_write', 'answer'].includes(l.type)) run.processedRequests.set(id, stub);
+  }
+  run.requestOrder = [...run.processedRequests.keys()];
+  const lastUsage = tail.findLast((l) => l.type === 'usage_report');
+  if (lastUsage?.usage) run.budgets.usage = lastUsage.usage;
+  return { basis: 'checkpoint counters + trajectory tail', tail_entries: tail.length, requests_rebuilt: run.budgets.counters.requests, processed_requests_restored: run.processedRequests.size, complete: true };
 }

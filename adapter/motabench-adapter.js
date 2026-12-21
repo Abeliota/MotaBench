@@ -520,20 +520,33 @@
       var s = JSON.parse(JSON.stringify({
         status: core.status,
         materialEnemys: core.material.enemys,
+        materialItems: core.material.items,
         flags: core.flags,
         values: core.values,
       }, function (k, val) { return typeof val === 'function' ? undefined : val; }));
       s.format = 'motabench.snapshot/1';
       return s;
     };
+    // 恢复只面向"自由移动、无界面"的输入边界（调用方负责保证快照取自这样的边界，否则拒绝保存）：
+    // 打开中的对话框 / 商店 / 菜单的绘制状态无法从数据忠实重建，把它们恢复成自由状态会改变游戏进程。
+    // 适配器自身的裁判与界面缓存一并复位：否则上一次模拟（例如死亡或胜利）留下的 judge.win / lose 会污染之后的判定。
     A.restore = function (snap) {
       return harnessOp(function () {
         A.stableSince = 0;
         var st = JSON.parse(JSON.stringify(snap.status));
         core.material.enemys = JSON.parse(JSON.stringify(snap.materialEnemys));
+        // 道具定义：原地替换数据字段（引擎的 core.items.items 与 material.items 是同一对象引用，不能换成新对象）
+        if (snap.materialItems) {
+          var liveItems = core.material.items;
+          Object.keys(liveItems).forEach(function (k) { delete liveItems[k]; });
+          Object.assign(liveItems, JSON.parse(JSON.stringify(snap.materialItems)));
+        }
         core.flags = Object.assign({}, core.flags, snap.flags || {});
         core.values = Object.assign({}, core.values, snap.values || {});
         core.status = Object.assign(clone(core.initStatus), st);
+        A.judge = { win: null, lose: null, ending: null, scoring_state: null, final_battle_pre_state: null, terminal_state: null, last_battle_pre_state: null, last_battle: null };
+        A.ui = { lastText: null, lastChoices: null };
+        A.lastTeleport = null;
         // 清掉不可序列化的运行时字段，回到"自由、静止、无界面"的输入边界
         core.status.event = { id: null, data: null, selection: null, ui: null };
         core.status.automaticRoute = clone(core.initStatus.automaticRoute);

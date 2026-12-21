@@ -13,10 +13,12 @@ const RIGHT = 39;
 const KEY_T = 84;
 
 export class ActionError extends Error {
-  constructor(message, details) {
+  // kind：'request'（请求参数本身不合法，默认）或 'state'（参数合法，但依赖当前游戏状态，例如需要有界面打开）
+  constructor(message, details, kind = 'request') {
     super(message);
     this.code = 'invalid_action';
     this.details = details || null;
+    this.kind = kind;
   }
 }
 
@@ -71,14 +73,14 @@ export function planAction(action, ctx) {
         throw new ActionError('click.x and click.y must be integers in [0,12]');
       }
       // 自由状态下的点击会触发原版自动寻路（一次走多格），不在统一动作空间内；只能在界面打开时用于菜单操作
-      if (!locked) throw new ActionError('click is only allowed while a UI panel is open; use move/teleport on the map');
+      if (!locked) throw new ActionError('click is only allowed while a UI panel is open; use move/teleport on the map', null, 'state');
       return { inputs: [{ kind: 'click', x: action.x, y: action.y }] };
     }
     case 'teleport': {
       if (!isInt(action.x) || !isInt(action.y) || action.x < 0 || action.x > 12 || action.y < 0 || action.y > 12) {
         throw new ActionError('teleport.x and teleport.y must be integers in [0,12]');
       }
-      if (locked) throw new ActionError('teleport is only allowed on the map (no UI panel open)');
+      if (locked) throw new ActionError('teleport is only allowed on the map (no UI panel open)', null, 'state');
       return { inputs: [{ kind: 'teleport', x: action.x, y: action.y }] };
     }
     case 'answer': {
@@ -98,9 +100,9 @@ export function planAction(action, ctx) {
     case 'choose':
     case 'buy': {
       if (!isInt(action.index) || action.index < 0) throw new ActionError(`${type}.index must be a non-negative integer`);
-      if (!ui) throw new ActionError(`${type} requires an open choice/shop UI; the game is in free-move state`);
-      if (type === 'buy' && uiKind !== 'shop') throw new ActionError('buy requires an open shop UI', { ui: uiKind });
-      if (!['choices', 'confirm', 'shop', 'quick_shop'].includes(uiKind)) throw new ActionError(`choose is not applicable to UI "${uiKind}"`);
+      if (!ui) throw new ActionError(`${type} requires an open choice/shop UI; the game is in free-move state`, null, 'state');
+      if (type === 'buy' && uiKind !== 'shop') throw new ActionError('buy requires an open shop UI', { ui: uiKind }, 'state');
+      if (!['choices', 'confirm', 'shop', 'quick_shop'].includes(uiKind)) throw new ActionError(`choose is not applicable to UI "${uiKind}"`, null, 'state');
       const options = ui.options || [];
       if (action.index >= options.length) throw new ActionError(`${type}.index ${action.index} out of range (0..${options.length - 1})`, { options });
       if (uiKind === 'confirm') {
@@ -112,7 +114,7 @@ export function planAction(action, ctx) {
     }
     case 'fly': {
       if (typeof action.floor_id !== 'string') throw new ActionError('fly.floor_id is required');
-      if (!ui || uiKind !== 'fly') throw new ActionError('fly requires an open floor-teleport panel (press G first)');
+      if (!ui || uiKind !== 'fly') throw new ActionError('fly requires an open floor-teleport panel (press G first)', null, 'state');
       const pages = (ui.options || []).map((o) => o.id);
       const target = pages.indexOf(action.floor_id);
       if (target < 0) throw new ActionError(`floor ${action.floor_id} is not in the fly list`, { floors: pages });
@@ -134,7 +136,7 @@ export function planAction(action, ctx) {
       if (kind === null) throw new ActionError(`item "${action.item_id}" is not in the inventory`, { tools: tools.map((t) => t.id), constants: constants.map((c) => c.id) });
       const inputs = [];
       if (uiKind !== 'toolbox') {
-        if (locked) throw new ActionError(`use_item requires the toolbox or free-move state, but UI "${uiKind}" is open`);
+        if (locked) throw new ActionError(`use_item requires the toolbox or free-move state, but UI "${uiKind}" is open`, null, 'state');
         inputs.push({ kind: 'key', code: KEY_T });
       }
       inputs.push({ kind: 'click', ...toolboxCell(kind, index) });

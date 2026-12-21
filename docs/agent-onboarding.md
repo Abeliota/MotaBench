@@ -12,7 +12,20 @@
 
 控制方令牌（创建/管理/导出对局）**不会**交给你，也不要去使用。协议全文见 [protocol.md](protocol.md)，考生说明由服务在 `GET /v1/instructions` 提供（内容即 [../examples/candidate-instructions.md](../examples/candidate-instructions.md)）。
 
-## 2. 最短路径（命令行，不需要写代码）
+**不需要评测器仓库也可以接入**：[`candidate-kit/`](../candidate-kit/README.md) 是自包含的考生启动包——零依赖的通信客户端（库 + 命令行）、公共规则说明、给模型的提示词模板。把它单独复制到任何目录，设置 `MOTABENCH_URL` 与 `MOTABENCH_CANDIDATE_TOKEN` 即可使用：
+
+```bat
+set MOTABENCH_URL=http://127.0.0.1:8787
+set MOTABENCH_CANDIDATE_TOKEN=<candidate_token>
+node candidate-client.mjs capabilities
+node candidate-client.mjs observe
+node candidate-client.mjs act --action "{\"type\":\"move\",\"direction\":\"up\"}"
+node candidate-client.mjs status
+```
+
+关于"通信脚本"与"计算/搜索算法"的边界（structured 模式只允许前者），见启动包 README 的第 4 节。
+
+## 2. 最短路径（命令行，在评测器仓库里运行，不需要写代码）
 
 ```bat
 set MOTABENCH_URL=http://127.0.0.1:8787
@@ -42,7 +55,7 @@ CLI 只是 HTTP 客户端（[src/client.mjs](../src/client.mjs)），不含评�
    ```json
    { "request_id": "my-agent-00000001", "expected_state_version": 12, "action": { "type": "move", "direction": "up" } }
    ```
-   响应里有 `action_result`（事件、资源变化、提示、执行的原子输入数）和**新的观测**。
+   响应里有 `action_result` 和**新的观测**。structured / tool / code 模式的 `action_result` 包含事件（不含评测器内部事件）、资源变化、提示与执行的原子输入数；visual 模式只包含 `inputs_planned` / `inputs_executed`，观测是新截图（没有事件、资源变化或文字）。
 4. 重复第 3 步。`finished: true` 时响应里是 `result`，`observation` 为 `null`。
 
 必须遵守的三条约定：
@@ -137,15 +150,15 @@ writeOutput({ floor: obs.observation.floor.id, damage: d.damage });   // → 响
 
 对局在下列情况结束：官方胜利（`win`）、死亡（`death`）、预算耗尽、你主动 `POST /v1/abort`、诊断题到达目标或提交作答。结束后 `GET /v1/status` 的 `result` 是你能看到的全部结果：
 
-- 正式对局：`cleared`、`ending`、`termination_reason`、`native_score`（仅通关时）、`true_final_hp`、`final_stats`、`milestones_completed`、`highest_floor`。
-- 诊断题：只有 `solved`（是否通过）、`optimality`（`optimal` / `feasible_suboptimal` / `not_solved`）与你自己的输入数；**不包含** oracle、期望值或参考路线。
+- 正式对局：`cleared`、`ending`、`termination_reason`、`native_score`（仅通关时）、`true_final_hp`、`display_score_hp`、`final_stats`（真实最终资源；成功局来自计分状态，`final_stats_source` 标明来源）、`final_battle`、`anomalies`、`milestones_completed`、`highest_floor`。
+- 诊断题：只有 `solved`（是否通过）、`optimality`（`optimal` / `feasible_suboptimal` / `not_solved` / `exceeds_reference`）、`review_required`、你自己的输入数与评分口径；**不包含** oracle、期望值、参考路线或裁判说明。
 - `abort` 可以附 `claim`（你认为无解的理由），但它只被记录，不会被判定为"已证明不可解"。
 
 `POST /v1/usage` 可自报模型调用数、token 与费用（`{ model_calls, input_tokens, output_tokens, cost: { value, unit }, scope: "candidate_agent" }`）；上报的记为 `self_reported`，未上报的记为 `unavailable`（不会被当作 0）。
 
 ## 9. 中断与恢复
 
-评测方重启服务后用 `POST /v1/admin/runs/:id/resume` 恢复对局：run_id、累计预算与轨迹保持不变，恢复点之后的输入从检查点重放。**恢复会签发新的考生令牌**（旧令牌失效），`state_version` 在恢复点之后继续单调递增；你应当重新 `GET /v1/capabilities` 获取版本号再继续。
+评测方重启服务后用 `POST /v1/admin/runs/:id/resume` 恢复对局：run_id、累计预算与轨迹保持不变，恢复点之后的输入从检查点重放并逐步核对，预算按创建时冻结的数值继续。**恢复会签发新的考生令牌**（旧令牌失效），`state_version` 在恢复点之后继续单调递增；你应当重新 `GET /v1/capabilities` 获取版本号再继续。恢复之前已经处理过的 `request_id` 不要再用：最近的会返回首次响应（`duplicate: true`），更早的返回 `409 duplicate_request`——两种情况都不会再次执行。
 
 ## 10. 常见错误
 

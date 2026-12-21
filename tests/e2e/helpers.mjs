@@ -21,6 +21,9 @@ export function writeTestBudgets(dir) {
       'e2e-invalid-3': tiny({ max_invalid_requests: 3 }),
       'e2e-wall-2s': tiny({ max_wall_time_sec: 2 }),
       'e2e-wall-6s': tiny({ max_wall_time_sec: 6 }),
+      'e2e-sim-3': tiny({ max_sim_atomic_inputs: 3 }),
+      'e2e-branches-2': tiny({ max_sim_branches: 2 }),
+      'e2e-ttl-1s': tiny({ max_sim_branch_ttl_sec: 1 }),
     },
   }));
   return file;

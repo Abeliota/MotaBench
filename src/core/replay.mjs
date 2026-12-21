@@ -5,6 +5,7 @@ import path from 'node:path';
 import { GamePage } from '../game/page.mjs';
 import { stateHash, heroHash } from '../game/state.mjs';
 import { writeReports } from '../report/report.mjs';
+import { dispatchInput } from './dispatch.mjs';
 
 export async function verifyReplay({ env, run, timeoutMs = null, rewriteReports = true }) {
   const dir = run.dir;
@@ -25,10 +26,8 @@ export async function verifyReplay({ env, run, timeoutMs = null, rewriteReports 
       const input = rec.input;
       let r;
       try {
-        if (input.kind === 'teleport') r = await page.teleport(input.x, input.y);
-        else if (input.kind === 'click') r = await page.clickCell(input.x, input.y);
-        else if (visual) r = await page.pressKey(input.code);
-        else r = await page.act(input);
+        // 与正常执行、断点恢复的重放相同的输入分派
+        r = await dispatchInput(page, input, { visual });
         await page.waitStable();
       } catch (e) {
         result.mismatches.push({ i: rec.i, input, error: String(e && e.message || e) });

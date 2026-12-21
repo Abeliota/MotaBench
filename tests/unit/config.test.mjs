@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadModes, loadBudgets, loadMilestones, getMode, getAuxPreset, getBudgetProfile, maxBodyBytes, OBJECTIVES, BENCH_VERSION, PROTOCOL_VERSION, CONFIG_DIR } from '../../src/lib/config.mjs';
+import { loadModes, loadBudgets, loadMilestones, getMode, getAuxPreset, getBudgetProfile, maxBodyBytes, OBJECTIVES, BENCH_VERSION, PROTOCOL_VERSION, RULES_VERSION, CONFIG_DIR } from '../../src/lib/config.mjs';
 import { tmpDir } from '../helpers/tmp.mjs';
 
 test('four stable mode ids with the expected capability ladder', () => {
@@ -87,7 +87,8 @@ test('milestones are versioned and use only known predicates', () => {
 
 test('objectives and versions', () => {
   assert.deepEqual(Object.keys(OBJECTIVES), ['clear', 'native_score']);
-  assert.equal(BENCH_VERSION, '0.1.0');
+  assert.equal(BENCH_VERSION, '0.1.1');
   assert.equal(PROTOCOL_VERSION, '1');
+  assert.equal(RULES_VERSION, 'classic-24f-3bcfcc3/1');
   assert.ok(fs.existsSync(path.join(CONFIG_DIR, 'game-lock.json')));
 });

@@ -10,9 +10,8 @@ test('vendor tree matches the pinned lock (commit, per-file sha256, tree hash)',
   const v = verifyGameTree(GAME_DIR);
   assert.equal(v.ok, true, formatVerifyResult(v));
   const lock = loadGameLock();
-  // 上游 arcxingye/MagicTower 的 "init" 提交（2022-04-27）。需求文档里写的 3bcfcc3e…fef8e62c…7ef9e
-  // 在上游不存在（GitHub API: No commit found for SHA），按相同前缀解析到的真实提交如下（按 8 字符分段书写，避免抄错）；
-  // 其 tree 0d51e9ff… 与 git 对象一致。
+  // 上游 arcxingye/MagicTower 的 "init" 提交（2022-04-27），与需求文档和 configs/game-lock.json 一致
+  // （按 8 字符分段书写，避免抄错；共 40 位）；其 tree 0d51e9ff… 与 git 对象一致。
   const COMMIT = ['3bcfcc3e', '6dc082e8', 'fef8ef9e', '62c0b70c', 'b55d7ef9'].join('');
   assert.equal(lock.commit, COMMIT);
   assert.match(lock.commit, /^[0-9a-f]{40}$/);
@@ -22,6 +21,19 @@ test('vendor tree matches the pinned lock (commit, per-file sha256, tree hash)',
   assert.equal(v.treeSha256, lock.tree_sha256);
   // 实际执行的入口与压缩文件都在锁定清单里
   for (const f of ['index.html', 'main.js', 'libs/core.min.js', 'libs/events.min.js', 'libs/floors.min.js', 'libs/data.min.js', 'libs/enemys.min.js']) assert.ok(lock.files[f], f);
+});
+
+test('every upstream commit hash quoted in the docs is exactly the locked commit (no transcription slips)', () => {
+  const lock = loadGameLock();
+  const docs = ['README.md', 'THIRD_PARTY.md', 'examples/candidate-instructions.md', 'candidate-kit/README.md',
+    ...fs.readdirSync(path.join(PROJECT_ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => path.join('docs', f))];
+  const quoted = [];
+  for (const rel of docs) {
+    const text = fs.readFileSync(path.join(PROJECT_ROOT, rel), 'utf8');
+    for (const m of text.matchAll(/3bcfcc3e[0-9a-f]*/gi)) quoted.push([rel, m[0]]);
+  }
+  assert.ok(quoted.length >= 3, 'expected the upstream commit to be quoted in several docs');
+  for (const [rel, hash] of quoted) assert.equal(hash.toLowerCase(), lock.commit, `${rel} quotes the upstream commit as ${hash}`);
 });
 
 test('a modified, missing or extra file is reported with its name', (t) => {

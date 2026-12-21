@@ -5,12 +5,12 @@
 | 项 | 值 |
 | --- | --- |
 | 仓库 | https://github.com/arcxingye/MagicTower |
-| 提交 | `3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9e`（"init"，2022-04-27，v1.4.2） |
+| 提交 | `3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9`（"init"，2022-04-27，v1.4.2） |
 | git tree | `0d51e9ff8c466459a79e5e920607acc5034def7c` |
 | 文件数 | 102（`configs/game-lock.json` 逐文件 sha256，按上游 git 对象的原始字节计算，不依赖本机 autocrlf） |
 | 树哈希 | `e8955b416f23e129679be5cddcef4d9594f3d1eee083facb037967dc2ea98e8d` |
 
-**关于提交哈希的勘误**：需求文档给出的哈希 `3bcfcc3e6dc082e8fef8e62c0b70cb55d7ef9e` 在上游**不存在**（GitHub API 返回 "No commit found for SHA"）。它与上表提交共享前 19 个字符（少了 `f9` 两个字符），上表是按该前缀能解析到的唯一提交，其 tree 与 git 对象一致。本仓库一切锁定、manifest 与报告均使用上表的完整哈希。
+**关于提交哈希的更正（v0.1.1）**：v0.1.0 的本文档表格、`THIRD_PARTY.md` 与 `docs/verification.md` 把上表提交写成了 41 位（在正确的 40 位之后多写了一个 `e`，不是任何 git 提交），本文档还附了一段"需求文档给出的哈希在上游不存在"的勘误。经与 `configs/game-lock.json`、`vendor/fetch-record.json` 和 `tests/unit/gametree.test.mjs` 逐字比对，那些地方记录的提交始终是上表的 40 位哈希，与需求文档给出的一致；勘误的叙述是错误的。代码与锁定数据从未受影响，错的只是这几处文档文字；v0.1.1 把它们统一为上表的值并删除了错误的勘误。
 
 上游提交之后不再跟进（不漂移）。若需更换版本：修改 `configs/game-lock.json`（用 `node scripts/gen-game-lock.mjs <含目标提交的本地克隆>` 重新生成），重跑 `npm run audit` 与 `npm run selftest -- --full`。
 

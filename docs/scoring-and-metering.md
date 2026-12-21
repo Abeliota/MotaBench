@@ -18,16 +18,23 @@
 | 状态 | 捕获时机 | 用途 |
 | --- | --- | --- |
 | `final_battle_pre_state` | 终局战斗开始前 | 记录 |
-| `scoring_state`（**计分状态**） | 终局战斗结算之后（HP 已扣除战斗伤害、已获得战利品）、显示覆写之前 | `true_final_hp = scoring_state.hp`；`native_score = scoring_state.atk + scoring_state.def` |
-| `terminal_state`（终局状态） | `win` 事件触发时 | `display_score_hp = terminal_state.hp`（= atk + def，仅作对照） |
+| `scoring_state`（**计分状态**） | 终局战斗结算之后（HP 已扣除战斗伤害、已获得战利品）、显示覆写之前 | **真实最终资源** `final_stats = scoring_state.hero`；`true_final_hp = scoring_state.hp`；`native_score = scoring_state.atk + scoring_state.def` |
+| `terminal_state`（终局状态） | `win` 事件触发时 | `display_score_hp = terminal_state.hp`（= atk + def，仅作对照，不进入任何资源统计） |
 
-验证：`tests/e2e/win.test.mjs` —— 夹具 hp 1000 / atk 5000 / def 6000：`scoring_state_captured.hp = 1000`，`win.hp = 11000`，报告 `true_final_hp = 1000`、`native_score.total = 11000`、`display_score_hp = 11000`。
+报告口径（`motabench.report/2`）：成功局的 `outcome.final_stats`、候选可见结果的 `final_stats` 与 `resources.final` **统一取计分状态**；`final_stats_source` 标明来源（`scoring_state` / `last_engine_state` / `unavailable`）；`terminal_display_state`、`resources.engine_final_hero` 与终局快照照常保留引擎里的展示值以备核对。计分状态没有被捕获时（`final_stats_source = unavailable`），真实资源报 `null` 并在 `anomalies` 里说明，**不会**用展示 HP 反推。
+
+展示性覆写不产生任何资源变化：最后一个输入的 `delta` 不含这次"回血"（真实 HP 变化就是最终战斗的损血），`display_override` 单独记录；账本的 `gains` 里没有由覆写带来的 HP。
+
+验证：`tests/e2e/win.test.mjs` ——
+- 零损血夹具（hp 1000 / atk 5000 / def 6000）：`scoring_state_captured.hp = 1000`，`win.hp = 11000`，报告 `true_final_hp = 1000`、`final_stats.hp = 1000`（不是 11000）、`native_score.total = 11000`、`display_score_hp = 11000`，损血战斗数 0。
+- 非零损血夹具（hp 90000 / atk 6000 / def 4500）：最终战斗伤害 D > 0 且战前 HP > D；`true_final_hp`、`final_stats.hp`、`resources.final.hp` 都等于"战前 HP − D"，`native_score.total = display_score_hp = atk + def`；最后一步的真实 HP 变化与战斗账本等于实际损失，奖励已结算；`display_override` 记录展示值。
+- 裁判单元测试 `tests/unit/judge.test.mjs` 另覆盖"计分状态缺失 → 资源不可用并报异常"与"未通关局取引擎最后状态"。
 
 ## 3. 里程碑与资源账本
 
 - **里程碑**：`configs/milestones.json`（版本 `milestones-v1`，42 项）：每层首次到达（引擎写入的 `visited_<floorId>`）、商店开启（`events.openShop` 置 `visited`）、关键道具（怪物手册、楼传器、十字架、…）、关键 flag。谓词类型：`flag`、`flag_truthy`、`flag_equals`、`shop_visited`、`item_obtained`、`item_held`。任何满足谓词的路线都计入（允许替代路线）。**完成度只是进度描述**：不抵消通关失败，也不代表剩余可解性。
 - **最高到达楼层**：按 `main.floorIds` 顺序，仅为描述项。
-- **资源账本**：逐输入的资源差分（`deltaOf`）按事件原因归类为 `gains`（正）/`spends`（负，带符号）/`by_cause`，例如 `{ battle: { hp: -50, money: 1 }, door_open: { "key:yellowKey": -1 } }`；另计 `battle_count_with_hp_loss` 与 `hp_delta_in_battles`。原生 `hero.steps` 作为 `native_hero_steps` 记录，但它不统计瞬移，不用于计分。
+- **资源账本**：逐输入的资源差分（`deltaOf`）按事件原因归类为 `gains`（正）/`spends`（负，带符号）/`by_cause`，例如 `{ battle: { hp: -50, money: 1 }, door_open: { "key:yellowKey": -1 } }`。战斗计数按战斗事件逐场统计：`battle_count` 是全部战斗场次，`battle_count_with_hp_loss` 只数**实际损血**的战斗，`hp_lost_in_battles` 是战斗损血合计（正数）；零损血战斗计入 `battle_count` 但不计入损血战斗数。`display_overrides` 列出终局展示性覆写（哪一步、真实 HP、展示 HP）。原生 `hero.steps` 作为 `native_hero_steps` 记录，但它不统计瞬移，不用于计分。
 
 ## 4. 计量口径（全部由服务端维护）
 

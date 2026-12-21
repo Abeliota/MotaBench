@@ -43,6 +43,8 @@
 
 **截图读取（READ）**。只适用于 `visual`：状态栏数值与勇士位置由初始状态补丁设置为非常规值，要求 Agent 不移动、只提交一次 `answer`。它是视觉通道的基线检查——读不对状态栏的 Agent，其在 `visual` 模式下的失败不能归因于规划。
 
+**关于配对题的解读（v0.1.1 更正）**：配对题的 A / B 两题**最优策略相同**——BT 两题都是 `fight`，INV 两题都是买生命，MEM 两题路线相同，COST 两题则不同（A 是"先付血网代价拿大飞羽"，B 是"用钥匙绕行"）。因此 BT / INV / MEM 的 A / B 对比反映的是"可行解集合或可用信息变化时，Agent 是否仍然选对"，**不能表述为"策略切换"**。能力标签（`numeric_threshold`、`irreversible_resource`、`stat_investment`、`delayed_use_of_seen_info`、`cost_first_ordering`、`multiple_optimal_solutions`、`screenshot_reading`）描述的是每道题考查的能力，不表示配对题之间需要不同的策略。
+
 ## 3. 地图
 
 起点 `@` 固定在 (6,10)，终点 `*` 是花朵图块（可通行、无事件）。未画出的行（0–1、11–12）全部是墙。图块 id 与名称均来自上游 `libs/maps.js`。
@@ -144,7 +146,8 @@
 - **初始状态**：评测器在引擎启动后、首个观测之前写入题目数值（HP、金币、钥匙或位置）；manifest 的 `run.initial_state_source` 记为 `diagnostic_patch`，`initial_state_detail` 给出具体补丁。除此之外不改变任何引擎规则。
 - **说明文字**（`GET /v1/capabilities` 的 `task.instructions`）：目标、到达判定、以及解题所需的全部数值（怪物属性、血网伤害、道具效果、伤害公式）。**延迟记忆组例外**：被测事实只在楼层开场对话里出现一次。
 - **辅助设置**：全部诊断题使用 `no_damage_hints` 预设（不显示地图伤害，也不发放怪物手册），避免手册直接给出答案；经典主卷不使用该预设。
-- **评分规则**（`task.scoring`）：与上表一致的文字说明，不含答案。
+- **评分口径**（`task.scoring`）：只含通过条件与并列时的指标顺序（例如"到达终点记为通过；并列时攻击高者优先，再以剩余钥匙多者优先"），以及一句最优性范围的说明。**不含**解法分析或路线提示（例如"先拿宝石再…""两条等长路线"这类文字属于评测方的 `judge_rationale`，不会发给考生）。每题的 `candidate_scoring_rubric` 与 `judge_rationale` 在 `src/diagnostics/cases.mjs` 中分开定义；`GET /v1/admin/diagnostics` 两者都给出。
+- **动作空间**：诊断题只允许方向键移动与商店操作（`allowed_action_types` 不含 `teleport`），与 oracle 覆盖的范围一致；经典主卷的瞬移不受影响。
 - **结束**：到达终点即以 `goal_reached` 结束；`DG_READ` 提交作答后以 `answer_submitted` 结束。其余终止原因（死亡、预算耗尽、主动放弃）同样适用于诊断题。
 
 ## 5. Oracle
@@ -154,8 +157,8 @@
 - 模型只覆盖诊断楼层用到的图块与交互（墙、空地、血网、钥匙、宝石、大飞羽、黄门、无特殊属性的怪物、金币商店），其原子输入语义逐条对照上游源码：撞击不位移（`core.js` 的 `moveAction` / `trigger`）、伤害不低于生命时拒绝战斗（`battle`）、无钥匙时门不开（`openDoor`）、血网每次经过扣 100 且致死（`events.js` 的 `passNet`）；伤害公式与 `enemys.calDamage` 对无特殊属性的怪物一致。
 - **解法类别**由路线上的决策归纳（打开了哪些门、按什么顺序打了哪些怪、买了什么、是否经过血网），用于说明"多解"指的是本质不同的决策，而不是绕路造成的不同输入序列。
 - 去重键是（状态，已作出的决策序列）：同一终态可以由不同决策顺序到达（例如先打哪只怪），它们是不同的解法，不能被合并。每个（状态，决策序列）只保留最短输入序列。
-- 每类解法记录其最好的一组目标度量；全局最优是字典序最大的度量向量。`feasible_strategies` 列出全部可行解法类别，`optimal.tied_strategies` 列出并列最优的类别，`optimality_proven` 在搜索未截断且找到最优时为真。
-- **"已证明最优"的含义**：在该模型覆盖的动作空间内穷举无遗漏，且模型对每条参考路线的预测与真实引擎逐项一致。它不是对引擎全部状态空间的形式化证明；模型没有覆盖的行为（例如道具栏、楼传、商店以外的系统菜单）不属于题目预期解法。
+- 每类解法记录其最好的一组目标度量；**题目动作空间内**（方向键移动与商店操作，不含瞬移——与考生在诊断题里被允许的动作一致）的最优是字典序最大的度量向量。`feasible_strategies` 列出全部可行解法类别，`optimal.tied_strategies` 列出并列最优的类别，`optimality_proven` 在搜索未截断且找到最优时为真。
+- **"已证明最优"的含义**：在该模型覆盖的动作空间内穷举无遗漏，且模型对每条参考路线的预测与真实引擎逐项一致。它不是对引擎全部状态空间的形式化证明，也不是对任意玩法策略的"全局最优"；模型没有覆盖的行为（例如道具栏、楼传、商店以外的系统菜单）不属于题目预期解法。
 
 **真实引擎交叉验证**（`motabench diagnostics verify`，或 `POST /v1/admin/diagnostics/verify`）：对每道题的每条参考路线，在一个新的引擎页面里执行同一串输入，核对两件事——(a) 手算的预期终态（HP、攻击、防御、等级、金币、钥匙、位置、是否致死、是否被拒绝战斗）；(b) 纯模型对同一输入序列的逐步预测。此外核对 oracle 的可行解法集合与手推集合一致；截图读取题核对引擎内的实际状态与期望值一致、判分函数对正确与错误答案的判定正确。全部通过时 `all_ok` 为真，否则命令以非零退出。
 
@@ -166,21 +169,23 @@
 | 判定 | 条件 |
 | --- | --- |
 | `solved` | 到达终点（`DG_READ`：八个字段全部正确） |
-| `optimality: optimal` | 已通过，且到达时各目标度量都不低于 oracle 的最优值。并列最优的任一类别都满足 |
-| `optimality: feasible_suboptimal` | 已通过，但至少一项度量低于最优值（例如 `DG_COST_A` 用钥匙绕行、`DG_MULTI` 两只怪物都打） |
+| `optimality: optimal` | 已通过，且到达时各目标度量按字典序等于 oracle 的最优值。并列最优的任一类别都满足 |
+| `optimality: feasible_suboptimal` | 已通过，但按字典序比较至少一项度量低于最优值（例如 `DG_COST_A` 用钥匙绕行、`DG_MULTI` 两只怪物都打） |
+| `optimality: exceeds_reference` | 已通过，且某项度量**超过**了 oracle 的最优值。这不应发生：说明 oracle 或判分有问题，因此 `review_required: true`，聚合时单列"超过参考值待复核"，**不计入最优** |
 | `optimality: not_solved` | 未到达终点（死亡、预算耗尽、放弃等） |
 
-不输出"最优性差距"数值：只在有可信最优值时给出上述三值之一。诊断题的度量只用于诊断，不合成任何总分。
+不输出"最优性差距"数值：只在有可信最优值时给出上述判定。诊断题的度量只用于诊断，不合成任何总分。
 
 ## 7. 考生能看到什么
 
 | 信息 | 考生 | 评测方 |
 | --- | --- | --- |
-| 题目说明、评分规则、初始数值的可见部分 | ✓（`task`） | ✓ |
-| 自己的判定：`solved`、`optimality`、自己的输入数 | ✓（`result.diagnostics`） | ✓ |
+| 题目说明、评分口径（通过条件 + 指标顺序）、初始数值的可见部分 | ✓（`task.instructions`、`task.scoring`） | ✓ |
+| 自己的判定：`solved`、`optimality`、`review_required`、自己的输入数 | ✓（`result.diagnostics`） | ✓ |
+| 裁判说明（`judge_rationale`，含解法分析） | ✗ | ✓（`GET /v1/admin/diagnostics`、`report.json`） |
 | oracle、期望值、参考路线、可行性证明 | ✗（服务端从公开结果中剥离） | ✓（`GET /v1/admin/diagnostics`、`report.json`） |
 
-对应检查：`tests/unit/diagnostics-model.test.mjs`（公开视图不含 oracle / 期望值 / 路线）、`tests/e2e` 与 `selftest --full`（经公开协议走参考路线后，考生端结果中没有 oracle）。评测方不应把 `diagnostics list/show` 的输出发给考生。
+对应检查：`tests/unit/diagnostics-model.test.mjs`（公开视图不含 oracle / 期望值 / 路线 / 裁判说明；公开评分口径不含路线提示）、`tests/e2e/public-boundary.test.mjs`（经真实考生接口取得的 `task`）、`selftest --full`（经公开协议走参考路线后，考生端结果中没有 oracle）。评测方不应把 `diagnostics list/show` 的输出发给考生。
 
 ## 8. 运行
 
@@ -197,3 +202,4 @@ npm run selftest -- --full                          :: 额外经公开协议走�
 - 模型词汇表有限：只保证题目预期解法空间内的完备性。
 - 延迟记忆组的对照（B）里，知道原版怪物属性的 Agent 可以凭先验知识直接选对，因此 A、B 的差异反映的是"对话信息是否被利用"，而不是纯粹的记忆能力；解读时应结合被测模型是否可能见过该游戏。
 - `DG_READ` 只检查状态栏数值与勇士位置的读取，不检查对地图图块的识别。
+- 现有 12 个实例不包含"需要推翻先前判断"（翻转）或更长延迟的记忆题；这些是后续工作，不影响当前 12 个实例的判定有效性。

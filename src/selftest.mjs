@@ -78,7 +78,7 @@ export async function runSelftest({ runsDir = fs.mkdtempSync(path.join(os.tmpdir
       check('visual: observation contains only screenshot + minimal protocol metadata', !('map' in c.observation) && !('hero' in c.observation) && c.observation.screenshot?.png_base64?.length > 1000 && c.observation.grid?.cell_px === 32, keys);
       await cl.intro();
       const r = await cl.act({ type: 'key', key: 'ArrowUp' });
-      check('visual: real key press executed, response is a screenshot', r.status === 200 && r.body.observation.screenshot && r.body.action_result.input_categories[0] === 'move');
+      check('visual: real key press executed, response is a screenshot + input counts only', r.status === 200 && r.body.observation.screenshot && r.body.action_result.inputs_executed === 1 && r.body.action_result.inputs_planned === 1 && Object.keys(r.body.action_result).sort().join() === 'inputs_executed,inputs_planned', Object.keys(r.body.action_result));
       const sem = await cl.act({ type: 'choose', index: 0 });
       const v = await cl.obs('?view_floor=MT5');
       check('visual: semantic actions and map query are forbidden', sem.status === 400 && v.status === 403);

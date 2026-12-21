@@ -24,7 +24,10 @@ function loadReports(inputs) {
   for (const f of files) {
     try {
       const r = JSON.parse(fs.readFileSync(f, 'utf8'));
-      if (r && r.schema === 'motabench.report/1') out.push({ file: f, report: r });
+      // 只统计当前口径（/2）。旧口径（/1）报告在成功局里把终局展示用 HP 当作 final_stats.hp，不能与新报告混排。
+      if (r && r.schema === 'motabench.report/2') out.push({ file: f, report: r });
+      else if (r && r.schema === 'motabench.report/1') out.push({ file: f, legacy: true, error: 'legacy report schema motabench.report/1（成功局的 final_stats.hp 取的是终局展示值）；未纳入统计，请勿与 /2 口径混排' });
+      else if (r && typeof r === 'object' && r.schema) out.push({ file: f, error: `unknown report schema "${r.schema}"` });
     } catch (e) { out.push({ file: f, error: String(e && e.message || e) }); }
   }
   return out;
@@ -65,7 +68,8 @@ function samples(a) { return a; }
 
 export function aggregate(inputs, opts = {}) {
   const loaded = loadReports(inputs);
-  const errors = loaded.filter((l) => l.error);
+  const errors = loaded.filter((l) => l.error && !l.legacy);
+  const legacy = loaded.filter((l) => l.legacy);
   const reports = loaded.filter((l) => l.report);
   const groups = new Map();
   for (const item of reports) {
@@ -84,8 +88,8 @@ export function aggregate(inputs, opts = {}) {
   const out = {
     schema: 'motabench.aggregate/1',
     generated_at: new Date().toISOString(),
-    inputs, files_loaded: reports.length, files_with_errors: errors,
-    grouping_note: '按 mode / objective / 规则版本 / 预算 profile / 诊断题 / 游戏提交分组；不同条件不会混成同一排名。',
+    inputs, files_loaded: reports.length, files_with_errors: errors, legacy_reports_excluded: legacy.map((l) => l.file),
+    grouping_note: '按 mode / objective / 规则版本 / 预算 profile / 诊断题 / 游戏提交分组；不同条件不会混成同一排名。只统计 motabench.report/2 口径的报告。',
     groups: [],
   };
   for (const g of groups.values()) {
@@ -113,12 +117,14 @@ function diagnosticBreakdown(items) {
     const r = it.report;
     if (typeof r.diagnostics !== 'object' || !r.diagnostics) continue;
     const g = r.diagnostics.group || 'unknown';
-    byGroup[g] = byGroup[g] || { trials: 0, solved: 0, optimal: 0, suboptimal: 0, not_solved: 0, by_case: {} };
+    byGroup[g] = byGroup[g] || { trials: 0, solved: 0, optimal: 0, suboptimal: 0, not_solved: 0, exceeds_reference: 0, by_case: {} };
     byGroup[g].trials += 1;
     if (r.diagnostics.solved) byGroup[g].solved += 1;
     if (r.diagnostics.optimality === 'optimal') byGroup[g].optimal += 1;
     else if (r.diagnostics.optimality === 'feasible_suboptimal') byGroup[g].suboptimal += 1;
     else if (r.diagnostics.optimality === 'not_solved') byGroup[g].not_solved += 1;
+    // 指标超过参考最优值：不计入"最优"，单列并要求人工复核（见 run 目录）
+    else if (r.diagnostics.optimality === 'exceeds_reference') byGroup[g].exceeds_reference += 1;
     const c = (byGroup[g].by_case[r.diagnostics.case_id] = byGroup[g].by_case[r.diagnostics.case_id] || { trials: 0, solved: 0 });
     c.trials += 1; if (r.diagnostics.solved) c.solved += 1;
   }
@@ -126,7 +132,7 @@ function diagnosticBreakdown(items) {
 }
 
 export function renderAggregate(a) {
-  const lines = ['# MotaBench 聚合结果', '', `- 读取报告：${a.files_loaded} 份；解析失败：${a.files_with_errors.length} 份`, `- ${a.grouping_note}`, ''];
+  const lines = ['# MotaBench 聚合结果', '', `- 读取报告：${a.files_loaded} 份；解析失败：${a.files_with_errors.length} 份；旧口径（motabench.report/1）未纳入：${(a.legacy_reports_excluded || []).length} 份`, `- ${a.grouping_note}`, ''];
   for (const g of a.groups) {
     lines.push(`## mode=${g.mode} objective=${g.objective} rules=${g.rules} budget=${g.budget}${g.case_id ? ` case=${g.case_id}` : ''}`, '');
     lines.push(`- 试验 ${g.trials_total} 次；基础设施故障剔除 ${g.infra_failures_excluded} 次（已保留记录）；有效试验 ${g.valid_trials} 次；成功 ${g.successes} 次；成功率 ${g.success_rate_percent == null ? 'N/A' : `${g.success_rate_percent}%`}`);
@@ -139,7 +145,7 @@ export function renderAggregate(a) {
     for (const p of g.per_instance) lines.push(`  - 实例 ${JSON.stringify(p.instance)}：成功 ${p.successes}/${p.valid_trials}，分数 ${typeof p.native_score === 'object' ? `均值 ${p.native_score.mean}（n=${p.native_score.n}）` : 'N/A'}`);
     if (Object.keys(g.diagnostic_groups).length) {
       lines.push('- 诊断项（不适用项为 N/A）：');
-      for (const [name, d] of Object.entries(g.diagnostic_groups)) lines.push(`  - ${name}：通过 ${d.solved}/${d.trials}（最优 ${d.optimal}，可行非最优 ${d.suboptimal}，未解 ${d.not_solved}）${JSON.stringify(d.by_case)}`);
+      for (const [name, d] of Object.entries(g.diagnostic_groups)) lines.push(`  - ${name}：通过 ${d.solved}/${d.trials}（最优 ${d.optimal}，可行非最优 ${d.suboptimal}，未解 ${d.not_solved}${d.exceeds_reference ? `，超过参考值待复核 ${d.exceeds_reference}` : ''}）${JSON.stringify(d.by_case)}`);
     }
     lines.push('');
   }

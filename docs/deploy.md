@@ -106,12 +106,15 @@ runs/
 
 | 情形 | 处理 |
 | --- | --- |
-| 优雅关闭（`Ctrl+C`、`SIGTERM`） | 进行中的对局写检查点并暂停计时。重启服务后 `motabench runs resume <id>`（或 `POST /v1/admin/runs/:id/resume`）恢复 |
-| 硬崩溃（断电、进程被杀） | 重启服务后同样用 `resume`：从最近一次检查点恢复引擎状态，并重放检查点之后的原子输入。停机时长从轨迹中最后一条活动记录的时刻起算（估计值，记录在报告的 `time.downtime[].basis`） |
+| 优雅关闭（`Ctrl+C`、`SIGTERM`） | 进行中的对局写检查点（只在自由移动边界；界面打开时沿用更早的检查点）并暂停计时。重启服务后 `motabench runs resume <id>`（或 `POST /v1/admin/runs/:id/resume`）恢复 |
+| 硬崩溃（断电、进程被杀） | 重启服务后同样用 `resume`：从最近一次检查点恢复引擎状态（若尚无快照检查点则从全新开局开始），用与正常执行相同的输入分派重放其后的原子输入，**每一步核对状态哈希**。停机时长从轨迹中最后一条活动记录的时刻起算（估计值，记录在报告的 `time.downtime[].basis`） |
+| 恢复校验失败 | 重放结果与历史记录不一致时不会静默继续：对局以 `infrastructure_error` 结束并写出报告（`termination.triggered_by = resume`），`resume` 返回 `409 resume_failed` |
+| 规则 / 游戏树 / 协议版本变化 | `resume` 返回 `409 resume_incompatible`，该局不能在新环境下继续 |
+| 预算表在恢复前被修改 | 不影响这一局：按创建时冻结在 manifest 里的预算数值继续，差异记录在恢复记录（`report.time.resumed[].compat`）里 |
 | 对局已结束 | `resume` 返回 `409 invalid_state`；结果已在运行目录中 |
 | 不想继续 | `resume` 之后立即 `motabench runs finish <id> --reason external_interruption`，对局以 `external_interruption` 结束并写出报告；聚合时这类运行从分母中剔除但保留记录 |
 
-恢复保持同一 run_id、累计预算、轨迹与里程碑；`state_version` 在恢复点之后继续单调递增。**恢复会签发新的考生令牌**（旧令牌失效），需要重新交给考生。停机区间按预声明策略处理（默认 `exclude_recorded_downtime`：从墙钟中排除并记录；在预算表中把 `defaults.interruption_policy` 设为 `include_downtime` 则计入）。
+恢复保持同一 run_id、累计预算、轨迹与里程碑；检查点之后的服务端计数、已处理请求的去重表、里程碑与账本都从"检查点 + 轨迹尾部"重建。`state_version` 在恢复点之后继续单调递增。**恢复会签发新的考生令牌**（旧令牌失效），需要重新交给考生；恢复之前已处理过的 `request_id` 不要再复用（最近的返回首次响应，更早的返回 `409 duplicate_request`，都不会再次执行）。停机区间按预声明策略处理（默认 `exclude_recorded_downtime`：从墙钟中排除并记录；在预算表中把 `defaults.interruption_policy` 设为 `include_downtime` 则计入）。
 
 已知的不精确之处：硬崩溃时无法得知进程停止的准确时刻，只能以最后一条轨迹记录的时间估计；期间未被记录的活动（例如考生正在思考）不会被计入墙钟。
 

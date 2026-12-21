@@ -1,6 +1,6 @@
 {
   "name": "motabench",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MotaBench: Evaluating Long-Horizon Planning and Resource Management in Large Language Model Agents",
   "private": true,
   "type": "module",
@@ -20,7 +20,8 @@
     "audit": "node scripts/audit-game.mjs",
     "test": "node scripts/run-tests.mjs unit",
     "test:e2e": "node scripts/run-tests.mjs e2e",
-    "test:cli": "node scripts/cli-smoke.mjs"
+    "test:cli": "node scripts/cli-smoke.mjs",
+    "sample": "node scripts/make-sample.mjs"
   },
   "dependencies": {
     "ajv": "8.20.0",

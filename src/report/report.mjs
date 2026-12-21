@@ -1,7 +1,7 @@
 // manifest.json / report.json / report.md 的生成。
 import fs from 'node:fs';
 import path from 'node:path';
-import { BENCH_VERSION, PROTOCOL_VERSION } from '../lib/config.mjs';
+import { BENCH_VERSION, PROTOCOL_VERSION, RULES_VERSION } from '../lib/config.mjs';
 
 const ADAPTER_PATCHES = [
   { id: 'P-HOOK', kind: 'non_rule', description: '以包装方式挂钩引擎函数（onkeyDown/onkeyUp/ondown/onclick、battle/afterBattle、getItem、openDoor、changeFloor、events.win/lose/doAction/gameOver、ui.drawTextBox/drawChoices、drawTip 等），用于记录账本与判定稳定；除下列明确列出的拦截点外，原函数按原参数原样调用。' },
@@ -66,7 +66,7 @@ export async function writeManifest(run, file) {
       license: '上游仓库无顶层 LICENSE；本仓库不分发其任何文件，由 scripts/fetch-game.mjs 按固定提交获取。正式再分发需向上游作者确认授权。',
     },
     adapter_patches: ADAPTER_PATCHES,
-    rules_version: 'classic-24f-3bcfcc3/1',
+    rules_version: RULES_VERSION,
     run: {
       run_id: run.id, label: run.label, created_at: run.createdAt.toISOString(), started_at: run.startedAtIso(), finished_at: run.finishedAt ? run.finishedAt.toISOString() : null,
       development: run.development, case_id: run.caseSpec?.case_id || null, case_version: run.caseSpec?.version || null,
@@ -117,8 +117,17 @@ export async function writeReports(run, dir) {
   const result = run.result;
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   const engineMs = run.ledgerEntries.reduce((s, e) => s + (e.duration_ms || 0), 0);
+  const won = !!(result && result.cleared);
   const report = {
-    schema: 'motabench.report/1',
+    // 报告口径版本：/2 起，成功局的真实最终资源统一取自计分状态（展示性覆写之前），终局展示覆写单独列出。
+    // 聚合工具只读取 /2；旧口径（/1）的报告被列为 legacy，不与新报告混排。
+    schema: 'motabench.report/2',
+    report_semantics: {
+      version: 'motabench.report-semantics/2',
+      final_resources: won ? 'scoring_state：终局战斗结算并发放奖励之后、展示性覆写之前的真实状态' : 'last_engine_state：引擎最后的真实状态',
+      display_override: '终局脚本把 HP 字段覆写为 攻击+防御 的展示性变化只记录在 resources.ledger.display_overrides 与 outcome.terminal_display_state，不计入资源变化',
+      battle_accounting: 'battle_count 为战斗场数；battle_count_with_hp_loss 只统计实际损血的战斗；hp_lost_in_battles 为战斗损血合计（正数）',
+    },
     bench_version: BENCH_VERSION,
     protocol_version: PROTOCOL_VERSION,
     generated_at: new Date().toISOString(),
@@ -128,11 +137,19 @@ export async function writeReports(run, dir) {
     termination: run.termination,
     outcome: result ? {
       cleared: result.cleared, ending: result.ending, ending_basis: result.ending_basis, termination_reason: result.termination_reason,
-      native_score: result.native_score, true_final_hp: result.true_final_hp, display_score_hp: result.display_score_hp, scoring_capture: result.scoring_capture,
-      final_stats: result.final_stats, native_hero_steps: result.native_hero_steps,
+      native_score: result.native_score, true_final_hp: result.true_final_hp, display_score_hp: result.display_score_hp,
+      final_stats: result.final_stats, final_stats_source: result.final_stats_source, final_stats_note: result.final_stats_note,
+      final_battle: result.final_battle, terminal_display_state: result.terminal_display_state, scoring_capture: result.scoring_capture,
+      anomalies: result.anomalies, native_hero_steps: result.native_hero_steps,
     } : null,
     milestones: result ? { ...result.milestones, highest_floor: result.highest_floor, note: '里程碑完成度只是进度描述，不抵消通关失败，也不代表剩余可解性；最高到达楼层仅为描述项。' } : null,
-    resources: result ? { final: result.resources_final, ledger: result.ledger, note: '账本为逐输入资源差分按事件原因归类；不对"剩得多/杀得多/损血少"作任何优劣解释。' } : null,
+    resources: result ? {
+      final: result.resources_final, final_source: result.resources_final_source,
+      // 引擎最终页面里的真实状态（成功局含终局展示覆写，HP 字段 = 攻击+防御）；回放哈希以它为准
+      engine_final_hero: result.engine_final_hero,
+      ledger: result.ledger,
+      note: '账本为逐输入资源差分按事件原因归类；不对"剩得多/杀得多/损血少"作任何优劣解释。',
+    } : null,
     counts: { ...c, engine_time_sec: Math.round(engineMs / 10) / 100 }, // 毫秒 → 秒（保留两位小数）
     time: {
       wall_time_sec: result ? result.wall_time_sec : Math.round(run.wallClock.elapsedSec() * 1000) / 100,
@@ -173,8 +190,10 @@ export function renderMarkdown(r, m) {
   else {
     lines.push(`- 通关：**${o.cleared ? '是' : '否'}**　结局：${n(o.ending)}　终止原因：**${o.termination_reason}**`);
     lines.push(`- 原版分数（atk+def）：${o.native_score ? `**${o.native_score.total}**（atk ${o.native_score.atk} + def ${o.native_score.def}）` : 'N/A（未通关不产生通关分数）'}`);
-    lines.push(`- 真实终局 HP：${n(o.true_final_hp)}　展示分数复用的 HP 字段：${n(o.display_score_hp)}`);
-    lines.push(`- 终局属性：HP ${n(o.final_stats.hp)}　攻击 ${n(o.final_stats.atk)}　防御 ${n(o.final_stats.def)}　等级 ${n(o.final_stats.lv)}　金币 ${n(o.final_stats.money)}　经验 ${n(o.final_stats.experience)}　钥匙 ${o.final_stats.keys ? `黄${o.final_stats.keys.yellowKey}/蓝${o.final_stats.keys.blueKey}/红${o.final_stats.keys.redKey}` : 'N/A'}`);
+    lines.push(`- 真实终局 HP：${n(o.true_final_hp)}　展示分数复用的 HP 字段：${n(o.display_score_hp)}${o.terminal_display_state ? '（终局脚本把 HP 字段改写为攻击+防御用于显示，不是真实剩余生命）' : ''}`);
+    lines.push(`- 终局属性（${o.final_stats_source === 'scoring_state' ? '真实最终资源，取自展示性覆写之前' : o.final_stats_source === 'unavailable' ? '不可用' : '引擎最后的真实状态'}）：HP ${n(o.final_stats.hp)}　攻击 ${n(o.final_stats.atk)}　防御 ${n(o.final_stats.def)}　等级 ${n(o.final_stats.lv)}　金币 ${n(o.final_stats.money)}　经验 ${n(o.final_stats.experience)}　钥匙 ${o.final_stats.keys ? `黄${o.final_stats.keys.yellowKey}/蓝${o.final_stats.keys.blueKey}/红${o.final_stats.keys.redKey}` : 'N/A'}`);
+    if (o.final_battle) lines.push(`- 最终战斗：${n(o.final_battle.enemy)}　伤害 ${n(o.final_battle.damage)}　HP ${n(o.final_battle.hp_before)} → ${n(o.final_battle.hp_after)}`);
+    for (const a of o.anomalies || []) lines.push(`- ⚠ 异常：${a}`);
     lines.push(`- 最高到达楼层：${r.milestones ? `${r.milestones.highest_floor.number} (${n(r.milestones.highest_floor.floor_id)})` : 'N/A'}（仅描述项）`);
     lines.push(`- 里程碑：${r.milestones ? `${r.milestones.completed.length}/${r.milestones.total}` : 'N/A'}`);
     if (r.milestones) {
@@ -190,8 +209,10 @@ export function renderMarkdown(r, m) {
   lines.push('', '## 资源画像与关键消费', '');
   if (r.resources) {
     const f = r.resources.final;
-    lines.push(`- 终局：HP ${f.hp}　攻击 ${f.atk}　防御 ${f.def}　等级 ${f.lv}　金币 ${f.money}　经验 ${f.experience}　钥匙 黄${f.keys.yellowKey}/蓝${f.keys.blueKey}/红${f.keys.redKey}`);
-    lines.push(`- 战斗 ${c.battles} 次（其中损血战斗 ${r.resources.ledger.battle_count_with_hp_loss} 次，战斗 HP 变动合计 ${r.resources.ledger.hp_delta_in_battles}）　开门 ${c.doors_opened} 次　拾取 ${c.items_got} 次　商店购买 ${c.shop_purchases} 次　道具使用 ${c.items_used} 次`);
+    lines.push(`- 终局资源（${r.resources.final_source === 'scoring_state' ? '真实最终资源，取自展示性覆写之前' : '引擎最后的真实状态'}）：HP ${f.hp}　攻击 ${f.atk}　防御 ${f.def}　等级 ${f.lv}　金币 ${f.money}　经验 ${f.experience}　钥匙 黄${f.keys.yellowKey}/蓝${f.keys.blueKey}/红${f.keys.redKey}`);
+    const lg = r.resources.ledger;
+    lines.push(`- 战斗 ${lg.battle_count} 次（其中损血战斗 ${lg.battle_count_with_hp_loss} 次，战斗损血合计 ${lg.hp_lost_in_battles}）　开门 ${c.doors_opened} 次　拾取 ${c.items_got} 次　商店购买 ${c.shop_purchases} 次　道具使用 ${c.items_used} 次`);
+    for (const d of lg.display_overrides || []) lines.push(`- 终局展示覆写（第 ${d.input_index} 个输入）：HP 字段由真实的 ${d.real_hp} 改写为 ${d.display_hp} 用于显示结局文字；不计入资源变化`);
     lines.push(`- 获得：\`${JSON.stringify(r.resources.ledger.gains)}\``);
     lines.push(`- 消耗：\`${JSON.stringify(r.resources.ledger.spends)}\``);
   } else lines.push('N/A');

@@ -36,8 +36,19 @@ test('schema files are valid JSON documents declaring draft 2020-12', () => {
   }
 });
 
-test('report schema rejects a report missing required outcome fields', () => {
-  assert.equal(validateReport({ schema: 'motabench.report/1' }).ok, false);
-  const sample = path.join(PROJECT_ROOT, 'examples', 'sample-run', 'report.json');
-  if (fs.existsSync(sample)) assert.equal(validateReport(JSON.parse(fs.readFileSync(sample, 'utf8'))).ok, true, 'sample report must validate');
+test('report schema is versioned: the legacy /1 schema is rejected, /2 requires the semantics block, and the current sample validates', () => {
+  assert.equal(validateReport({ schema: 'motabench.report/1' }).ok, false, 'legacy report schema must not validate as current');
+  assert.equal(validateReport({ schema: 'motabench.report/2' }).ok, false, 'incomplete report must be rejected');
+  const current = path.join(PROJECT_ROOT, 'examples', 'sample-run-v0.1.1', 'report.json');
+  if (fs.existsSync(current)) {
+    const r = JSON.parse(fs.readFileSync(current, 'utf8'));
+    assert.equal(validateReport(r).ok, true, 'current sample report must validate');
+    assert.equal(r.schema, 'motabench.report/2');
+  }
+  // v0.1 的历史样例保留原样（/1 口径），不得通过当前 schema 校验，避免被当作新口径结果
+  const legacy = path.join(PROJECT_ROOT, 'examples', 'sample-run', 'report.json');
+  if (fs.existsSync(legacy)) {
+    const r = JSON.parse(fs.readFileSync(legacy, 'utf8'));
+    if (r.schema === 'motabench.report/1') assert.equal(validateReport(r).ok, false, 'legacy sample must not validate as a current report');
+  }
 });
