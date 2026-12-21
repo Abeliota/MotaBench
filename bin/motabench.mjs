@@ -48,7 +48,7 @@ const USAGE = `MotaBench CLI（v${version()}）
 `;
 
 function version() {
-  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '0.1.1'; }
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '0.1.2'; }
 }
 
 function parseArgs(argv) {

@@ -41,6 +41,51 @@ test('moving one cell is one input; bumping a yellow door opens it without stepp
   } finally { await page.close(); }
 });
 
+test('a keyless steel door bumped via its on-map action is recorded as a door (door_open without a key), not a no-effect move', async () => {
+  const page = await GamePage.create({ browser: h.server._browser, gameUrl: h.server.gameServer.gameUrl, role: 'e2e' });
+  try {
+    await page.startGame({ aux: getAuxPreset('classic') });
+    for (let i = 0; i < 40; i++) { if ((await page.uiState()).id === null) break; await page.exec({ kind: 'key', code: 13 }, { harness: true }); await page.waitStable(); }
+    // 控制侧夹具：把勇士放到 MT10 (5,7) 面向左；左边的 (4,7) 是一扇以事件脚本 openDoor 打开的钢门（不消耗钥匙）
+    await page.evaluate(() => { window.__motabench.harnessOp(() => window.core.changeFloor('MT10', null, { x: 5, y: 7, direction: 'left' }, 0)); });
+    await page.waitStable();
+    await page.drainLog(); await page.drainTips();
+    const keysBefore = (await page.progress()).hero.keys;
+    const bump = await page.act({ kind: 'key', code: 37 });
+    assert.equal(bump.entry.category, 'bump_interact');
+    assert.equal(bump.entry.moved, false);
+    assert.deepEqual([bump.after.loc.x, bump.after.loc.y], [5, 7]);
+    assert.deepEqual(bump.after.keys, keysBefore);
+    assert.ok(bump.entry.events.includes('door_open'));
+    const ev = (await page.drainLog()).find((e) => e.type === 'door_open');
+    assert.deepEqual([ev.door, ev.x, ev.y, ev.key_used, ev.keyless], ['steelDoor', 4, 7, null, true]);
+    assert.equal((await page.metrics()).doors_opened, 1);
+    const enter = await page.act({ kind: 'key', code: 37 });
+    assert.equal(enter.entry.category, 'move');
+    assert.deepEqual([enter.after.loc.x, enter.after.loc.y], [4, 7]);
+  } finally { await page.close(); }
+});
+
+test('a keyed steel door without the steel key is refused with the original tip and is not counted as opened', async () => {
+  const page = await GamePage.create({ browser: h.server._browser, gameUrl: h.server.gameServer.gameUrl, role: 'e2e' });
+  try {
+    await page.startGame({ aux: getAuxPreset('classic') });
+    for (let i = 0; i < 40; i++) { if ((await page.uiState()).id === null) break; await page.exec({ kind: 'key', code: 13 }, { harness: true }); await page.waitStable(); }
+    // 控制侧夹具：把勇士放到 MT4 (6,2) 面向下；下面的 (6,3) 是一扇需要铁门钥匙的钢门（trigger: openDoor）
+    await page.evaluate(() => { window.__motabench.harnessOp(() => window.core.changeFloor('MT4', null, { x: 6, y: 2, direction: 'down' }, 0)); });
+    await page.waitStable();
+    await page.drainLog(); await page.drainTips();
+    const bump = await page.act({ kind: 'key', code: 40 });
+    assert.equal(bump.entry.category, 'blocked');
+    assert.equal(bump.entry.moved, false);
+    assert.deepEqual([bump.after.loc.x, bump.after.loc.y], [6, 2]);
+    assert.equal(bump.entry.events.includes('door_open'), false);
+    const tips = await page.drainTips();
+    assert.ok(tips.some((t) => /铁门钥匙/.test(t)), `expected the original steel-key tip, got ${JSON.stringify(tips)}`);
+    assert.equal((await page.metrics()).doors_opened, 0);
+  } finally { await page.close(); }
+});
+
 test('bumping a monster fights it in place (hp/money change, no movement); a lethal fight is refused with the original tip', async () => {
   const { page, c } = await diagPage('DG_BT_B');
   try {

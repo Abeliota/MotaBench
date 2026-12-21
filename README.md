@@ -1,4 +1,4 @@
-# MotaBench v0.1.1
+# MotaBench v0.1.2
 
 **MotaBench: Evaluating Long-Horizon Planning and Resource Management in Large Language Model Agents**
 
@@ -7,6 +7,10 @@ MotaBench 把固定版本的《24 层魔塔》（arcxingye/MagicTower，HTML5 �
 > 当前版本的验证范围：只在 **Windows 11 + Node 26.13 + 固定 Chromium 161** 上实际运行验证（见 [docs/verification.md](docs/verification.md)）。Linux/macOS、Docker 后端、非开发者 Agent 的正式测评**尚未实机验证**。完整 24 层的合法通关参考轨迹**尚未具备**，因此"通关"相关验收以局部胜利测试代替。
 >
 > v0.1.1 相对 v0.1.0 的变化：修正成功局"真实最终资源"与"展示状态"的混用（报告口径升为 `motabench.report/2`）；考生响应按模式统一裁剪；模拟器按局隔离、分支只在可忠实恢复的状态保存、失败的调用按已执行量计费；断点恢复在状态校验通过后才继续；诊断题的公开评分口径去掉路线提示；新增自包含的[考生启动包](candidate-kit/README.md)；完成一次[真实模型试跑](docs/first-trial.md)（开发者 Agent、开发条件）。逐项修复与验证见 [docs/verification.md](docs/verification.md) 第 3 节。
+>
+> v0.2 预实验阶段：用 v0.1.1 引擎完成了一局[独立考生预实验](docs/independent-pilot.md)（新启动的考生会话、一次一个动作的交互政策、带开发条件标记，不是正式测评）。这一局暴露了"使用楼层传送器后评测器卡死"的故障；它被裁定为由评测器故障截断的工程样本（[裁定与统计勘误](docs/independent-pilot-r1-ruling.md)），不纳入正常能力比较。
+>
+> v0.1.2（第二次独立预实验 r2 的固定版本）：修复楼层传送后评测器未稳定、稳定超时后对局不结束的故障；输入未能结算时对局立即以 `infrastructure_error` 结束，报告分别记录未结算输入、最后已提交状态与故障现场；不消耗钥匙的门正确记为 `door_open`；考生客户端 0.1.2 默认输出完整公共 JSON（单行无缩进），`--pretty` 只排版、`--summary` 是摘要、`--out` + `slice` 无损保存与分段读取；新增 [r2 冻结计划](docs/independent-pilot-r2-plan.md) 与 [r2 交接步骤](docs/independent-pilot-r2-handoff.md)。第二次预实验尚未运行（等待在独立的新项目会话里启动）。逐项验证见 [docs/verification.md](docs/verification.md) 第 2.0 节。
 
 ## 1. 它做什么
 
@@ -64,8 +68,8 @@ macOS：步骤相同，但**本版本未在 macOS 上验证**。
 :: 0) 自检（无需任何模型凭据）
 npm run selftest                      :: 约 1 分钟：四种模式 + 协议语义 + 1 道诊断题 + 回放
 npm run selftest -- --full            :: 约 4 分钟：全部诊断题经公开协议走参考路线 + oracle 引擎交叉验证
-npm test                              :: 84 个单元测试
-npm run test:e2e                      :: 58 个端到端测试（真实浏览器与引擎，约 8 分钟）
+npm test                              :: 86 个单元测试
+npm run test:e2e                      :: 63 个端到端测试（真实浏览器与引擎，约 8 分钟）
 npm run test:cli                      :: 43 项 CLI 全流程检查：启动真实服务走完创建 → 动作 → 导出 → 回放（约 3 分钟）
 :: 1) 启动评测服务（终端 1）
 npm run serve -- --port 8787 --runs-dir runs
@@ -96,7 +100,7 @@ node bin/motabench.mjs aggregate runs --out exports\summary.md --json exports\su
 
 **让真实模型参加**：把 [`candidate-kit/`](candidate-kit/README.md)（零依赖通信客户端 + 公共规则 + 提示词模板）单独复制给考生 Agent 的作者，创建对局后把评测器地址与 `candidate_token` 交给它即可；它不需要本仓库的其他文件。若参加考试的是参与开发本项目的 Agent，或它在考前接触过本仓库源码 / 游戏资源，请在创建对局时加上 `--developer-agent` / `--exposed-to-source`，这样的对局会单独分组，不与正式条件混排。开发者 Agent 的一次开发条件试跑记录见 [docs/first-trial.md](docs/first-trial.md)。
 
-样例报告：[examples/sample-run-v0.1.1/report.md](examples/sample-run-v0.1.1/report.md)（v0.1.1 口径）；v0.1.0 的历史样例 [examples/sample-run/report.md](examples/sample-run/report.md) 原样保留（旧口径，聚合时不纳入）；真实模型试跑的材料在 [examples/first-trial-v0.1.1/](examples/first-trial-v0.1.1/)。
+样例报告：[examples/sample-run-v0.1.1/report.md](examples/sample-run-v0.1.1/report.md)（v0.1.1 口径）；v0.1.0 的历史样例 [examples/sample-run/report.md](examples/sample-run/report.md) 原样保留（旧口径，聚合时不纳入）；真实模型试跑的材料在 [examples/first-trial-v0.1.1/](examples/first-trial-v0.1.1/)，第一次独立考生预实验的材料在 [examples/independent-pilot-v0.2/](examples/independent-pilot-v0.2/)（另附裁定 sidecar `ruling.json` 与重建核对过哈希的冻结计划原始字节 `plan-frozen-original.md`；聚合时该局按裁定剔除、仍计入试验总数）。
 
 ## 4. 仓库结构
 
@@ -133,6 +137,10 @@ candidate-kit/      自包含的考生启动包（通信客户端、规则、提
 - [docs/deploy.md](docs/deploy.md) — 安装与迁移、容器参考、运行目录、中断恢复
 - [docs/verification.md](docs/verification.md) — 验证清单与本轮实际执行记录
 - [docs/first-trial.md](docs/first-trial.md) — 首次真实模型试跑（开发者 Agent、开发条件）
+- [docs/independent-pilot.md](docs/independent-pilot.md) — v0.2 预实验：第一次独立考生预实验的实验计划、结果与分析（含由它发现并修复的评测器故障）
+- [docs/independent-pilot-r1-ruling.md](docs/independent-pilot-r1-ruling.md) — 第一次独立预实验的外置裁定与统计勘误（不纳入正常能力比较；原始材料未改动）
+- [docs/independent-pilot-r2-plan.md](docs/independent-pilot-r2-plan.md) — 第二次独立预实验的冻结计划（条件、预算、提示词原文、输出测量、验收标准）
+- [docs/independent-pilot-r2-handoff.md](docs/independent-pilot-r2-handoff.md) — 第二次独立预实验的交接步骤（新项目会话、启动与导出命令）
 - [THIRD_PARTY.md](THIRD_PARTY.md) — 自有代码与第三方资源的边界
 
 ## 6. 已知限制（详见 docs/verification.md）

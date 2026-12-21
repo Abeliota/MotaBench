@@ -1,6 +1,6 @@
-# 验证记录（v0.1.1）
+# 验证记录（v0.1.2）
 
-本文件只记录**实际执行过**的验证及其结果。没有执行的项目明确列为未验证，不以"应当可以"代替"已经验证"。v0.1.0 的历史记录单独列出，不与本轮重跑混在一起。
+本文件只记录**实际执行过**的验证及其结果。没有执行的项目明确列为未验证，不以"应当可以"代替"已经验证"。v0.1.0、v0.1.1 的历史记录单独列出，不与本轮重跑混在一起。
 
 ## 1. 验证环境
 
@@ -13,11 +13,49 @@
 | 游戏 | `arcxingye/MagicTower` @ `3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9`（102 个文件逐个 sha256 校验通过） |
 | 代码执行后端 | `node-permission`（Node 进程权限模型） |
 | Docker | CLI 已安装，**守护进程未运行**，因此 Docker 后端与容器参考均未执行 |
-| 执行日期 | 2026-12-21（本地时间）；基线提交 `d765f8f` 之上的 v0.1.1 改动 |
+| 执行日期 | 2026-12-21（v0.1.0 / v0.1.1 记录）与 2026-12-22（本地时间；v0.2 预实验阶段的修复与 r2 准备，基于 `c142831` 之上的改动，最终代码见提交记录） |
 
 ## 2. 结论概览
 
-### 2.1 本轮（v0.1.1）实际执行
+### 2.0 v0.2 预实验阶段（v0.1.2，在 `c142831` 之上的改动）
+
+第一次独立预实验（[independent-pilot.md](independent-pilot.md)，裁定见 [independent-pilot-r1-ruling.md](independent-pilot-r1-ruling.md)）暴露了评测器的故障。`c142831` 之后的改动分两次形成：对故障的修复（上一轮完成，本轮先核对再固定），以及 r2 的补充（紧凑输出、门记账、故障记录字段、回归补全）。**本轮没有运行第二局独立预实验**：当前环境只能启动继承开发上下文的后台子会话，不满足"在新项目目录里开新会话"的条件；候选包、服务与命令已就绪并实测，交接步骤见 [independent-pilot-r2-handoff.md](independent-pilot-r2-handoff.md)。
+
+**A. 第一次预实验后的修复（承接，本轮复跑确认）**
+
+| 问题 | 修复 | 验证 |
+| --- | --- | --- |
+| 楼层传送后页面被永久判定为未稳定 | 适配器给 `core.changeFloor` 的完成通知改为放在回调参数的位置（原来追加在参数末尾，传送器界面只传两个参数，通知落在 `heroLoc` 的位置） | `tests/e2e/fly.test.mjs` 第 1 项：真实引擎里按 `G` 打开楼传面板 → `fly` 到 MT1（方向键 + 确认键的完整路径）→ `pendingAsync = 0`、`stableFor(60) = true` → 后续 `move` 正常结算。修复前该项失败，错误与预实验相同（`500 engine did not reach a stable state`，上一轮记录）；本轮修复后通过 |
+| 稳定等待超时后对局不结束，后续输入进入引擎却不被结算 | 超时后对局立即以 `infrastructure_error` 结束（`triggered_by: evaluator`），报告的 `anomalies` 注明未结算的输入，之后的请求返回 `409 run_finished`；报告 `outcome` 新增 `unsettled_input`、`last_committed_state`、`fault_site_state` 与 `fault_site_note` | `tests/e2e/fly.test.mjs` 第 3 项：500 的 `details` 带 `termination_reason` 与 `unsettled_input_index`；`status` 为 finished / `infrastructure_error`；之后的 `move`、`teleport`、`KeyG` 都返回 `409 run_finished` 且终局快照与轨迹文件字节不变；`last_committed_state.hero_hash` 等于轨迹里最后一个 input 的 `hero_hash`；`fault_site_state.snapshot_sha256` 等于终局快照的 `stateHash`；`report.md` 含"未结算输入 / 最后已提交状态 / 故障现场"三行。修复前该项失败（对局停留在运行状态，上一轮记录） |
+| 未结算输入存在时瞬移请求得到 `ReferenceError` | `beginInput` 改为引用适配器对象上的结算函数 | 没有单独的针对性用例（新行为下第一次超时即结束对局，该分支不再经正常流程到达）；第 3 项确认超时后 `teleport` 得到的是 `409 run_finished`，不是 `ReferenceError` |
+| 用传送器成功的对局应能整局回放一致 | — | `tests/e2e/fly.test.mjs` 第 2 项（本轮新增）：`G` → `fly` MT1 → `move` → `abort`，`verifyReplay` 在新上下文重放：`consistent = true`、4/4 步哈希一致、`final_state_hash_match = true` |
+
+**B. r2 的补充（本轮新增）**
+
+| 变更 | 验证 |
+| --- | --- |
+| 不消耗钥匙的门正确记为 `door_open` | `tests/e2e/engine.test.mjs` 新增 2 项：MT10 (4,7) 以事件脚本 `openDoor` 打开的无钥匙钢门 → `bump_interact`、`door_open{door:'steelDoor', key_used:null, keyless:true}`、`doors_opened = 1`，再走一步进入 (4,7)；MT4 (6,3) 需要铁门钥匙的钢门在没有钥匙时 → `blocked`、提示"你没有铁门钥匙"、不记开门。原有消耗黄钥匙的开门测试仍通过 |
+| 聚合读取裁定 sidecar | `tests/unit/aggregate.test.mjs` 新增 1 项：`ruling.json` 标 `eligible_for_ability_comparison: false` 的对局保留在 `trials_total` 与 `infra_failures_excluded`（`ruled_out_by_sidecar = 1`），不进入 `valid_trials` 与成功率 |
+| 客户端 0.1.2 输出模式 | `tests/e2e/candidate-kit.test.mjs` 重写 2 项（默认单行完整 JSON；`--pretty` 与默认除请求计数外解析后相同；`--summary` 无地图；`--out` 指针 + `slice` 两段拼回与文件相同；visual 模式）；`tests/unit/candidate-kit.test.mjs` 新增 1 项检查 r2 提示词的更正（动作计数表述、不含简化统一公式、命令参数、有限重试） |
+| 输出大小测量（控制方脚本，真实服务 + 客户端命令行） | 对话 5955 / 9917 / 214；自由行走 5897 / 9830 / 212；快捷商店 6304 / 10611 / 220；手册+显伤 8163 / 14122 / 213；楼传面板 8357 / 14514 / 214（默认完整紧凑 / `--pretty` / `--summary`，字节）。两次独立调用仅 `remaining_budget.requests` 不同，其余字段解析后相同（脚本输出见 `docs/independent-pilot-r2-plan.md` 第 3 节） |
+| 交接脚本的接入检查局 | `start-r2.mjs check`（控制方脚本，仓库外）：自动启动服务，创建 `connectivity-check-r2` 检查局 `run-20261221201929-0af4233a`，把候选包复制到临时目录并以 `cmd.exe` 里的 `run.cmd` 运行 `instructions`、`capabilities`、`observe`（默认）、`observe --summary`、`observe --pretty`、`act --actions action.json`、`act ... --out reply.json`、`slice`、`status`——9 步全部 `exit 0`；随后以 `external_interruption` 结束检查局（2 个输入、10 次请求、0 无效），删除临时目录。检查局不计入预实验 |
+
+**C. 回归（本轮在最终代码上实际执行）**
+
+| 领域 | 结果 |
+| --- | --- |
+| 单元测试 `npm test` | **86 / 86** |
+| 端到端 `npm run test:e2e` | **63 / 63**（485 秒，约 8.1 分钟；新增 fly 1 项、钢门 2 项；candidate-kit 2 项重写） |
+| 自检 / 完整自检 | **30 / 30**（58 秒）、**55 / 55**（238 秒；诊断题引擎交叉验证 12 / 12） |
+| CLI `npm run test:cli` | **43 / 43** |
+| `doctor` / `npm run audit` | 8 项通过、1 条平台提示；审计 8 equivalent、1 known、0 undocumented（两项在最终代码上未再单独重跑——它们不涉及适配器改动） |
+
+**D. 沿用上一轮记录、本轮未重跑**
+
+- 用故障版本（`c142831`）重放第一次预实验的 707 个已提交输入（707/707 步哈希一致，终局快照不一致）；用修复后版本重放（707/707 一致，`pendingAsync = 0`）。两次都是上一轮的实际执行记录；本轮的 `fly.test.mjs` 第 2 项用合成的小对局重新验证了"传送器对局整局可回放"。
+- 预算标定、游戏来源审计的详细结果：同上一轮（`docs/audit/budget-calibration.json` 未改）。
+
+### 2.1 v0.1.1（提交 `c142831`）的实际执行记录
 
 | 领域 | 方法 | 结果 |
 | --- | --- | --- |

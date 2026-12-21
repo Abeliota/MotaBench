@@ -25,7 +25,14 @@ function loadReports(inputs) {
     try {
       const r = JSON.parse(fs.readFileSync(f, 'utf8'));
       // 只统计当前口径（/2）。旧口径（/1）报告在成功局里把终局展示用 HP 当作 final_stats.hp，不能与新报告混排。
-      if (r && r.schema === 'motabench.report/2') out.push({ file: f, report: r });
+      if (r && r.schema === 'motabench.report/2') {
+        // 运行目录里的 ruling.json（可选）：对局的裁定 sidecar。eligible_for_ability_comparison === false 的对局
+        // （例如被评测器故障截断）仍计入试验总数与基础设施故障，但不进入成功率 / 终局资源等能力比较。
+        let ruling = null;
+        const rp = path.join(path.dirname(f), 'ruling.json');
+        if (fs.existsSync(rp)) { try { ruling = JSON.parse(fs.readFileSync(rp, 'utf8')); } catch (e) { ruling = { error: String(e && e.message || e) }; } }
+        out.push({ file: f, report: r, ruling });
+      }
       else if (r && r.schema === 'motabench.report/1') out.push({ file: f, legacy: true, error: 'legacy report schema motabench.report/1（成功局的 final_stats.hp 取的是终局展示值）；未纳入统计，请勿与 /2 口径混排' });
       else if (r && typeof r === 'object' && r.schema) out.push({ file: f, error: `unknown report schema "${r.schema}"` });
     } catch (e) { out.push({ file: f, error: String(e && e.message || e) }); }
@@ -38,8 +45,10 @@ const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y)
 const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
 
 function summarizeRuns(runs, { successKey }) {
-  const infra = runs.filter((r) => INFRA_REASONS.includes(r.report.termination?.reason));
-  const valid = runs.filter((r) => !INFRA_REASONS.includes(r.report.termination?.reason));
+  const infraByReason = (r) => INFRA_REASONS.includes(r.report.termination?.reason);
+  const ruledOut = runs.filter((r) => !infraByReason(r) && r.ruling && r.ruling.eligible_for_ability_comparison === false);
+  const infra = runs.filter((r) => infraByReason(r) || ruledOut.includes(r));
+  const valid = runs.filter((r) => !infra.includes(r));
   const successes = valid.filter((r) => successKey(r.report));
   const clearedTimes = successes.map((r) => r.report.time?.wall_time_sec).filter((v) => typeof v === 'number');
   const scores = successes.map((r) => r.report.outcome?.native_score?.total).filter((v) => typeof v === 'number');
@@ -50,7 +59,8 @@ function summarizeRuns(runs, { successKey }) {
   for (const r of valid) { const k = r.report.termination?.reason || 'unknown'; byReason[k] = (byReason[k] || 0) + 1; }
   const modelCalls = valid.map((r) => (r.report.costs || []).find((c) => c.name === 'model_calls')).filter((c) => c && c.status === 'self_reported').length;
   return {
-    trials_total: runs.length, infra_failures_excluded: infra.length, infra_failure_reasons: infra.map((r) => ({ file: r.file, reason: r.report.termination?.reason, detail: r.report.termination?.detail })),
+    trials_total: runs.length, infra_failures_excluded: infra.length, ruled_out_by_sidecar: ruledOut.length,
+    infra_failure_reasons: infra.map((r) => ({ file: r.file, reason: r.report.termination?.reason, detail: r.report.termination?.detail, ruled_cause: r.ruling?.primary_termination_cause ?? null, ruling: r.ruling ? { eligible_for_ability_comparison: r.ruling.eligible_for_ability_comparison ?? null, engineering_use: r.ruling.engineering_use ?? null } : null })),
     valid_trials: valid.length, successes: successes.length,
     success_rate: valid.length ? r2(successes.length / valid.length) : null,
     success_rate_percent: valid.length ? Math.round((successes.length / valid.length) * 1000) / 10 : null,
@@ -135,7 +145,7 @@ export function renderAggregate(a) {
   const lines = ['# MotaBench 聚合结果', '', `- 读取报告：${a.files_loaded} 份；解析失败：${a.files_with_errors.length} 份；旧口径（motabench.report/1）未纳入：${(a.legacy_reports_excluded || []).length} 份`, `- ${a.grouping_note}`, ''];
   for (const g of a.groups) {
     lines.push(`## mode=${g.mode} objective=${g.objective} rules=${g.rules} budget=${g.budget}${g.case_id ? ` case=${g.case_id}` : ''}`, '');
-    lines.push(`- 试验 ${g.trials_total} 次；基础设施故障剔除 ${g.infra_failures_excluded} 次（已保留记录）；有效试验 ${g.valid_trials} 次；成功 ${g.successes} 次；成功率 ${g.success_rate_percent == null ? 'N/A' : `${g.success_rate_percent}%`}`);
+    lines.push(`- 试验 ${g.trials_total} 次；基础设施故障剔除 ${g.infra_failures_excluded} 次（已保留记录${g.ruled_out_by_sidecar ? `，其中按裁定 sidecar 剔除 ${g.ruled_out_by_sidecar} 次` : ''}）；有效试验 ${g.valid_trials} 次；成功 ${g.successes} 次；成功率 ${g.success_rate_percent == null ? 'N/A' : `${g.success_rate_percent}%`}`);
     lines.push(`- 终止原因：${JSON.stringify(g.termination_reasons)}`);
     lines.push(`- 原版分数（成功局）：${typeof g.native_score === 'object' ? `均值 ${g.native_score.mean}，中位 ${g.native_score.median}，范围 ${g.native_score.min}–${g.native_score.max}（n=${g.native_score.n}）` : 'N/A（无成功样本）'}`);
     lines.push(`- 真实终局 HP（成功局）：${typeof g.true_final_hp === 'object' ? `均值 ${g.true_final_hp.mean}，中位 ${g.true_final_hp.median}（n=${g.true_final_hp.n}）` : 'N/A'}`);

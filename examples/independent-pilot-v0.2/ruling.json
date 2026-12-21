@@ -1,0 +1,65 @@
+{
+  "schema": "motabench.ruling/1",
+  "run_id": "run-20261221164424-137a27af",
+  "label": "independent-pilot",
+  "evaluator_commit": "c142831217c17139872355a724a7ca2eb2967b63",
+  "game_upstream_commit": "3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9",
+  "mode": "structured",
+  "objective": "clear",
+  "budget_profile": "pilot-v1",
+  "original_termination": { "reason": "agent_abort", "triggered_by": "candidate", "report_unchanged": true },
+  "primary_termination_cause": "evaluator_infrastructure_fault",
+  "primary_termination_cause_detail": "After the first floor-teleport (fly) confirmation the adapter never received the completion notification for core.changeFloor, the page was judged unstable forever, and every later action returned 500 without ending the run; the candidate then aborted. The raw report, trajectory, final snapshot and the frozen plan errata are kept unchanged.",
+  "eligible_for_ability_comparison": false,
+  "eligible_for_normal_success_rate": false,
+  "engineering_use": "fault_reproduction_and_regression_sample",
+  "evidence": {
+    "committed_inputs": 707,
+    "highest_floor_before_fault": "MT14",
+    "replay_under_fault_build_c142831": { "steps_compared": 707, "step_hash_mismatches": 0, "final_state_hash_match": false },
+    "replay_under_fixed_build": { "steps_compared": 707, "step_hash_mismatches": 0, "final_state_hash_match": false, "pending_async_after_last_input": 0 },
+    "full_run_final_state_replay_consistent": false,
+    "final_state_inconsistency_cause": "the fly confirmation (input index 708, never settled) and the candidate's later recovery key presses entered the engine without being committed; the final snapshot therefore does not equal the replay of the committed trajectory",
+    "last_committed_state": { "input_index": 707, "floor_id": "MT14", "loc": { "x": 6, "y": 11, "direction": "right" }, "hero_hash": "7d28079308b84f2fe87565b4cf4247bc7d7177df733dd7a4d21c2d68db6b4025" },
+    "fault_site_state": { "floor_id": "MT10", "loc": { "x": 5, "y": 7, "direction": "left" }, "note": "engine state at finish, includes uncommitted inputs; not a valid scoring terminal state" },
+    "server_log_errors": { "stable_state_timeout_500": 13, "settleInput_reference_error_500": 1 }
+  },
+  "protocol_compliance": {
+    "reported_deviations": [
+      "most act commands omitted the full JSON output and used the summary (self-reported in the candidate's notes and final report)",
+      "three findstr filters were applied to observe output during fault recovery (self-reported)"
+    ],
+    "invalid_requests": 2,
+    "batched_action_requests": 0,
+    "one_action_per_decision_policy_followed": true
+  },
+  "statistics_errata": {
+    "shop_purchases": { "report_value": 33, "trajectory_events": 33, "buy_actions": 33, "buy_action_atomic_inputs": 43, "by_shop": { "moneyShop1_3F_gold": 18, "expShop1_5F_experience": 13, "moneyShop2_11F_gold": 2 }, "status": "report value confirmed by the committed trajectory; the breakdown 24/9/2 (sum 35) printed in docs/independent-pilot.md section 4.3 was a documentation error and is superseded by this ruling" },
+    "keyless_steel_door_accounting": { "status": "confirmed accounting mismatch in the c142831 build", "detail": "input 660 bumped the steelDoor at MT10 (4,7) whose on-map event is an openDoor action without a key; the door opened (input 661 moved into (4,7)) but the adapter only logged door_open when a key was consumed, so input 660 was categorised as a no-effect move (blocked)", "fixed_in": "v0.1.2: openDoor completion callback logs door_open with key_used=null, keyless=true; verified by tests/e2e/engine.test.mjs (keyless steel door recorded as bump_interact + door_open; keyed steel door without steelKey refused with the original tip and not counted)" },
+    "blocked_inputs_breakdown_c142831": { "total": 16, "walls": 14, "special_door_refused": 1, "keyless_steel_door_opened_but_miscategorised": 1 },
+    "metric_definitions": {
+      "no_effect_move": "atomic input with category blocked: no displacement and no recorded interaction event (may carry a game tip); denominator: committed atomic inputs (707)",
+      "failed_teleport": "teleport action whose target was not reachable (category teleport_failed, 10 inputs); counts as an atomic input; denominator: committed atomic inputs (707)",
+      "invalid_request": "request rejected with 4xx before executing any atomic input (2 requests); counts as a request, not as an atomic input; denominator: requests (1422)"
+    },
+    "r1_ratios_informational_only": { "blocked_16_of_707": 0.0226, "teleport_failed_10_of_707": 0.0141, "blocked_plus_failed_teleport_26_of_707": 0.0368, "invalid_requests_2_of_1422": 0.0014, "blocked_after_steel_door_correction_15_of_707": 0.0212 },
+    "cross_run_comparison_note": "The earlier developer trial (first-trial.md, 36 blocked of 142 inputs = 25.4%) used batched actions by the developer agent under different prompt and interaction policy; the two runs are not comparable and no capability improvement is claimed from 25% vs 2.3%.",
+    "floor10_cell_9_6": { "status": "resolved_as_candidate_map_misread", "detail": "the block at MT10 (9,6) is a yellowWall (terrain id 1), not a yellow door; the final snapshot and inputs 668/669 show two bumps into a wall with no event or tip", "game_anomaly": false }
+  },
+  "plan_erratum": {
+    "frozen_file_sha256": "827ce36d578e047dd389431769c4bc3ed721ad56df54e52848fae38437e6882f",
+    "correction_after_run": "section 1.1 quoted the upstream commit hash with one extra trailing character (41 characters); corrected to the 40-character value from configs/game-lock.json in docs/independent-pilot.md",
+    "original_bytes_reconstructable": true,
+    "original_bytes_verified_by_sha256": true,
+    "original_bytes_file": "examples/independent-pilot-v0.2/plan-frozen-original.md",
+    "note": "the run itself was not affected: the manifest records the correct 40-character lock; from the next round the frozen plan and the results are separate files and the plan is not edited in place"
+  },
+  "raw_materials": [
+    "examples/independent-pilot-v0.2/manifest.json",
+    "examples/independent-pilot-v0.2/report.json",
+    "examples/independent-pilot-v0.2/report.md",
+    "examples/independent-pilot-v0.2/trajectory.jsonl",
+    "examples/independent-pilot-v0.2/state/final-snapshot.json",
+    "examples/independent-pilot-v0.2/plan-frozen-original.md"
+  ]
+}

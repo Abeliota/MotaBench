@@ -52,6 +52,27 @@ test('infrastructure failures are excluded from the denominator but kept in the 
   assert.equal(g.infra_failure_reasons.length, 2);
 });
 
+test('a ruling.json sidecar (a run cut short by an evaluator fault) keeps the trial counted but excludes it from ability comparison', (t) => {
+  const dir = tmpDir(t, 'motabench-agg-');
+  mkRun(dir, { cleared: true, score: 1100, reason: 'win' });
+  const ruled = mkRun(dir); // 原始终止是 agent_abort，但 sidecar 裁定决定性原因是评测器故障
+  fs.writeFileSync(path.join(ruled, 'ruling.json'), JSON.stringify({ schema: 'motabench.ruling/1', eligible_for_ability_comparison: false, primary_termination_cause: 'evaluator_infrastructure_fault', engineering_use: 'fault_reproduction' }));
+  const a = aggregate([dir]);
+  const g = a.groups[0];
+  assert.equal(g.trials_total, 2); // 试验总数保留
+  assert.equal(g.infra_failures_excluded, 1); // 计入基础设施故障剔除
+  assert.equal(g.ruled_out_by_sidecar, 1);
+  assert.equal(g.valid_trials, 1); // 不进入成功率与终局资源比较
+  assert.equal(g.success_rate_percent, 100);
+  assert.equal(g.termination_reasons.agent_abort, undefined);
+  const entry = g.infra_failure_reasons[0];
+  assert.equal(entry.reason, 'agent_abort');
+  assert.equal(entry.ruled_cause, 'evaluator_infrastructure_fault');
+  assert.equal(entry.ruling.eligible_for_ability_comparison, false);
+  assert.equal(entry.ruling.engineering_use, 'fault_reproduction');
+  assert.ok(renderAggregate(a).includes('按裁定 sidecar 剔除 1 次'));
+});
+
 test('scores are reported only for successful runs; N/A when nobody succeeded', (t) => {
   const dir = tmpDir(t, 'motabench-agg-');
   mkRun(dir, { cleared: true, score: 1100 }); mkRun(dir, { cleared: true, score: 1300 }); mkRun(dir);

@@ -17,6 +17,12 @@
 
 输入类别（structured / tool / code 模式的 `action_result.input_categories`）：`move`、`bump_interact`、`blocked`、`menu_key`、`key`、`click`、`teleport`、`teleport_failed`。visual 模式的响应不含类别（只有输入数），完整分类记录在轨迹与报告里。诊断题不允许瞬移（动作空间限定为移动与商店操作）。
 
+类别含义：
+
+- `blocked`：这次输入没有让勇士移动，也没有触发可记录成事件的交互（撞墙、被门拒绝、被拒绝的战斗等；可能伴随一条游戏提示）。它仍是 1 个原子输入。
+- 开门——**包括不消耗钥匙的门**（楼层脚本里以 `openDoor` 动作打开的钢门）——都记为 `door_open` 事件，输入类别是 `bump_interact`。消耗钥匙时事件带 `key_used`（如 `yellowKey`）；不消耗钥匙时 `key_used` 为 `null` 且 `keyless: true`。需要钥匙而没有钥匙的门不会打开，也不记 `door_open`，按 `blocked` 计。
+- `teleport_failed`：`teleport` 的目标不可达（什么都没发生），仍计 1 个原子输入。
+
 ## 2. 原版辅助设置（`classic_ui_aux`）
 
 只影响显示，不改变任何数值与事件；四模式一致并写入 manifest。
@@ -59,7 +65,7 @@
 | `death` | 裁判 | 引擎 `lose`（战斗致死或血网等） |
 | `budget_exhausted` | 服务端 | 任一预算项耗尽或墙钟到期 |
 | `agent_abort` | 考生 | `POST /v1/abort`；可附理由与"无解声明"，但不会被判定为已证明不可解 |
-| `infrastructure_error` | 控制方 | 评测器/机器故障 |
+| `infrastructure_error` | 服务端或控制方 | 评测器/机器故障。一次输入后引擎没有在限定时间（默认 30 秒）内回到可结算的稳定状态时，服务端自动以此结束对局（`triggered_by = evaluator`，报告的 `anomalies` 注明该输入未被结算），不再接受后续输入 |
 | `external_interruption` | 控制方 | 外部中断（断电、重启等） |
 | `goal_reached` | 裁判 | 仅诊断题：到达目标格 |
 | `answer_submitted` | 考生 | 仅诊断题：提交作答 |

@@ -141,6 +141,8 @@ export async function writeReports(run, dir) {
       final_stats: result.final_stats, final_stats_source: result.final_stats_source, final_stats_note: result.final_stats_note,
       final_battle: result.final_battle, terminal_display_state: result.terminal_display_state, scoring_capture: result.scoring_capture,
       anomalies: result.anomalies, native_hero_steps: result.native_hero_steps,
+      // 仅在评测器故障（输入已进入引擎但未结算）导致结束时出现：未结算输入、最后已提交状态、故障现场分开记录
+      ...(result.unsettled_input ? { unsettled_input: result.unsettled_input, last_committed_state: result.last_committed_state || null, fault_site_state: result.fault_site_state || null, fault_site_note: result.fault_site_note || null } : {}),
     } : null,
     milestones: result ? { ...result.milestones, highest_floor: result.highest_floor, note: '里程碑完成度只是进度描述，不抵消通关失败，也不代表剩余可解性；最高到达楼层仅为描述项。' } : null,
     resources: result ? {
@@ -194,6 +196,11 @@ export function renderMarkdown(r, m) {
     lines.push(`- 终局属性（${o.final_stats_source === 'scoring_state' ? '真实最终资源，取自展示性覆写之前' : o.final_stats_source === 'unavailable' ? '不可用' : '引擎最后的真实状态'}）：HP ${n(o.final_stats.hp)}　攻击 ${n(o.final_stats.atk)}　防御 ${n(o.final_stats.def)}　等级 ${n(o.final_stats.lv)}　金币 ${n(o.final_stats.money)}　经验 ${n(o.final_stats.experience)}　钥匙 ${o.final_stats.keys ? `黄${o.final_stats.keys.yellowKey}/蓝${o.final_stats.keys.blueKey}/红${o.final_stats.keys.redKey}` : 'N/A'}`);
     if (o.final_battle) lines.push(`- 最终战斗：${n(o.final_battle.enemy)}　伤害 ${n(o.final_battle.damage)}　HP ${n(o.final_battle.hp_before)} → ${n(o.final_battle.hp_after)}`);
     for (const a of o.anomalies || []) lines.push(`- ⚠ 异常：${a}`);
+    if (o.unsettled_input) {
+      lines.push(`- 未结算输入：第 ${o.unsettled_input.index} 个（${JSON.stringify(o.unsettled_input.action || o.unsettled_input.input)}）；错误：${o.unsettled_input.error}`);
+      if (o.last_committed_state) lines.push(`- 最后已提交状态：第 ${o.last_committed_state.input_index} 个输入之后（hero_hash ${String(o.last_committed_state.hero_hash || '').slice(0, 16)}…）`);
+      if (o.fault_site_state) lines.push(`- 故障现场：这里的终局属性与终局快照（sha256 ${String(o.fault_site_state.snapshot_sha256 || '').slice(0, 16)}…）是引擎实际状态，包含未结算的输入；不是有效评分终局`);
+    }
     lines.push(`- 最高到达楼层：${r.milestones ? `${r.milestones.highest_floor.number} (${n(r.milestones.highest_floor.floor_id)})` : 'N/A'}（仅描述项）`);
     lines.push(`- 里程碑：${r.milestones ? `${r.milestones.completed.length}/${r.milestones.total}` : 'N/A'}`);
     if (r.milestones) {

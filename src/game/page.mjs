@@ -11,11 +11,23 @@ export const KEY_CODES = {
 export const ALLOWED_KEYS = Object.keys(KEY_CODES);
 export const KEY_NAME_BY_CODE = Object.fromEntries(Object.entries(KEY_CODES).map(([k, v]) => [v, k]));
 
+// 引擎在一次输入后没有在限定时间内回到"等待下一次玩家输入"的稳定状态。此时输入已经进入引擎却没有被结算，
+// 页面状态与轨迹不再可靠对应：调用方必须显式处理（结束对局或判定回放失败），不能继续接受输入。
+export class EngineUnstableError extends Error {
+  constructor(timeoutMs, ui) {
+    super(`engine did not reach a stable state within ${timeoutMs}ms (ui=${JSON.stringify(ui)})`);
+    this.name = 'EngineUnstableError';
+    this.timeoutMs = timeoutMs;
+    this.ui = ui;
+  }
+}
+
 export class GamePage {
   constructor({ context, page, role }) {
     this.context = context;
     this.page = page;
     this.role = role;
+    this.settleTimeoutMs = 30000;
     this.network = { blocked: [], allowed: 0 };
     this.lastSeq = 0;
     this.tipSeq = 0;
@@ -97,12 +109,13 @@ export class GamePage {
   }
 
   // 等待引擎到达"等待下一次玩家输入"的边界并保持 settleMs；页内追踪连续稳定时长，不做固定 sleep
-  async waitStable({ timeoutMs = 30000, settleMs = 60 } = {}) {
+  async waitStable({ timeoutMs = null, settleMs = 60 } = {}) {
+    const limit = timeoutMs ?? this.settleTimeoutMs;
     try {
-      await this.page.waitForFunction((ms) => window.__motabench.stableFor(ms), settleMs, { timeout: timeoutMs, polling: 15 });
+      await this.page.waitForFunction((ms) => window.__motabench.stableFor(ms), settleMs, { timeout: limit, polling: 15 });
     } catch (e) {
       const st = await this.uiState().catch(() => null);
-      throw new Error(`engine did not reach a stable state within ${timeoutMs}ms (ui=${JSON.stringify(st)})`);
+      throw new EngineUnstableError(limit, st);
     }
   }
 

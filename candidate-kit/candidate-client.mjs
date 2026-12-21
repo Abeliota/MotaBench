@@ -8,6 +8,14 @@
 //               const obs = await c.observation(); const r = await c.act({ type: 'move', direction: 'up' });
 // 作为命令行：  node candidate-client.mjs <子命令>    （见 README.md；地址与令牌来自环境变量或参数）
 //
+// 输出格式（observe / act / status / capabilities）：
+//   默认：完整的公共 JSON，单行无缩进（同一时刻评测器返回的全部获准信息都在里面，与 --pretty 的输出解析后逐字段相同）
+//   --pretty（或旧参数 --json）：同样的完整 JSON，带 2 空格缩进
+//   --summary：简短摘要（只有位置、生命/攻防、钥匙与界面类型，不含地图、对话与选项；只用于快速查看）
+//   --full：与默认相同（显式写法，便于在命令里标明要完整输出）
+//   --out FILE：不打印 JSON，把完整 JSON 原样写入文件，标准输出只打印一行 {"saved_to":…,"bytes":…}；
+//               输出被平台截断时用它无损保存，再用 slice 子命令分段读取
+//
 // 环境变量：MOTABENCH_URL（评测器地址，默认 http://127.0.0.1:8787）、MOTABENCH_CANDIDATE_TOKEN（本局考生令牌）、
 //           MOTABENCH_RUN_ID（可选：本局 run_id，请求里带上以防多局之间串用状态版本）
 // 令牌只在运行时提供，不要写进任何文件或提交到版本库。
@@ -15,6 +23,7 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 
+export const CLIENT_VERSION = '0.1.2';
 const CONNECTION_ERRORS = new Set(['ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ECONNREFUSED', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT']);
 
 export class CandidateClientError extends Error {
@@ -119,7 +128,8 @@ async function readActionArg(args) {
 }
 
 function summary(r) {
-  // 终端里不打整张截图：给出截图尺寸；完整响应可用 --json 查看
+  // 简短摘要（--summary）：只有协议元数据、动作结果摘要与少量状态字段；不含地图、对话与选项。
+  // 完整信息始终来自默认输出（完整 JSON）。
   const o = r.observation;
   if (!o) return { state_version: r.state_version, action_result: r.action_result, finished: r.finished, result: r.result };
   const obs = o.screenshot ? { screenshot: { width: o.screenshot.width, height: o.screenshot.height, has_png: !!o.screenshot.png_base64 } } : { floor: o.floor?.id, hero: o.hero ? { loc: o.hero.loc, hp: o.hero.hp, atk: o.hero.atk, def: o.hero.def, keys: o.hero.keys } : undefined, ui: o.ui?.kind ?? null };
@@ -130,22 +140,32 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const [cmd] = args._;
   const client = createCandidateClient({ baseUrl: args.url || process.env.MOTABENCH_URL || 'http://127.0.0.1:8787', token: args.token || process.env.MOTABENCH_CANDIDATE_TOKEN, runId: args['run-id'] || process.env.MOTABENCH_RUN_ID || null });
-  const out = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSON.stringify(v, null, args.json ? 2 : 0)}\n`);
-  if (!cmd || cmd === 'help' || args.help) {
-    out(`MotaBench candidate client
+  const pretty = !!(args.pretty || args.json);
+  const out = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSON.stringify(v, null, pretty ? 2 : 0)}\n`);
+  const saveTo = (v, kind) => {
+    const json = typeof v === 'string' ? v : JSON.stringify(v);
+    fs.writeFileSync(args.out, json);
+    process.stdout.write(`${JSON.stringify({ saved_to: args.out, bytes: Buffer.byteLength(json), kind })}\n`);
+  };
+  if (!cmd || cmd === 'help' || args.help || args.version) {
+    out(`MotaBench candidate client ${CLIENT_VERSION}
   capabilities            本局模式、能力、允许的动作、任务说明（诊断题）、剩余预算、state_version
   task                    只打印任务说明（诊断题的 task；非诊断题为 null）
   instructions            打印公共考生说明（Markdown）
-  observe [--view-floor F] [--save-png FILE] [--no-screenshot] [--json]
-  act (--action JSON | --actions FILE.json) [--stop-on-error] [--json]
-  status [--json]
-  tool --name damage|simulate|release_branch --args JSON [--json]     （仅 tool / code 模式）
+  observe [--view-floor F] [--save-png FILE] [--no-screenshot]
+  act (--action JSON | --actions FILE.json) [--stop-on-error]
+  status
+  slice --file FILE [--offset N] [--length M]   分段读取一个文本文件（字节偏移），例如 --out 保存的完整响应
+  tool --name damage|simulate|release_branch --args JSON     （仅 tool / code 模式）
   usage --report JSON     自报模型调用 / token / 费用，例如 {"model_calls":3,"input_tokens":1200}
   abort [--reason R] [--claim C]
+输出格式（observe / act / status / capabilities）：
+  默认输出完整公共 JSON（单行、无缩进）；--pretty（或 --json）同样的内容带缩进；--summary 简短摘要（不含地图/对话/选项）；
+  --out FILE 把完整 JSON 写入文件并在标准输出只打印一行 {"saved_to":…,"bytes":…}。
 地址与令牌：--url / MOTABENCH_URL，--token / MOTABENCH_CANDIDATE_TOKEN，--run-id / MOTABENCH_RUN_ID`);
     return;
   }
-  if (cmd === 'capabilities') return out(await client.capabilities());
+  if (cmd === 'capabilities') { const r = await client.capabilities(); return args.out ? saveTo(r, 'capabilities') : out(r); }
   if (cmd === 'task') { const caps = await client.capabilities(); return out(caps.task); }
   if (cmd === 'instructions') return out(await client.instructions());
   if (cmd === 'observe') {
@@ -154,20 +174,34 @@ async function main() {
       fs.writeFileSync(args['save-png'], Buffer.from(r.observation.screenshot.png_base64, 'base64'));
       r.observation = { ...r.observation, screenshot: { ...r.observation.screenshot, png_base64: undefined, saved_to: args['save-png'] } };
     }
-    return out(args.json || args['no-screenshot'] || args['save-png'] ? r : summary(r));
+    if (args.out) return saveTo(r, 'observation');
+    return out(args.summary ? summary(r) : r);
   }
   if (cmd === 'act') {
     const actions = await readActionArg(args);
     // 每次命令行调用都是新进程：先取当前的 state_version（一次 capabilities 查询，计一次请求）
     if (!Number.isInteger(client.stateVersion)) await client.capabilities();
+    const responses = [];
     for (const action of actions) {
       const r = await client.act(action);
-      out(args.json ? r : summary(r));
+      responses.push(r);
+      if (!args.out) out(args.summary ? summary(r) : r);
       if (r.finished) break;
+      if (args['stop-on-error'] && r.action_result && r.action_result.error) break;
     }
+    if (args.out) return saveTo(responses.length === 1 ? responses[0] : responses, 'action_response');
     return;
   }
-  if (cmd === 'status') return out(await client.status());
+  if (cmd === 'status') { const r = await client.status(); return args.out ? saveTo(r, 'status') : out(r); }
+  if (cmd === 'slice') {
+    if (!args.file) throw new Error('--file is required');
+    const buf = fs.readFileSync(args.file);
+    const offset = Math.max(0, Number.isInteger(Number(args.offset)) && args.offset !== undefined ? Number(args.offset) : 0);
+    const length = args.length !== undefined ? Math.max(1, Number(args.length)) : 4000;
+    process.stdout.write(buf.subarray(offset, offset + length));
+    if (offset + length < buf.length) process.stderr.write(`\n[slice ${offset}..${offset + length} of ${buf.length} bytes; more remains]\n`);
+    return;
+  }
   if (cmd === 'tool') {
     if (!args.name) throw new Error('--name is required (damage | simulate | release_branch)');
     return out(await client.tool(args.name, args.args ? JSON.parse(args.args) : {}));

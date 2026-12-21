@@ -148,7 +148,7 @@
     // 这样"是否移动/是否触发事件"的判定基于动画完成后的真实状态，而不是同步返回值。
     A.pendingInput = null;
     function beginInput(input) {
-      if (A.pendingInput) settleInput(); // 上一个输入未被结算（不应发生）：先结算，避免丢失
+      if (A.pendingInput) A.settleInput(); // 上一个输入未被结算（不应发生）：先结算，避免丢失
       A.stableSince = 0; // 新输入开始：稳定计时必须从此刻重新起算
       A.pendingInput = {
         input: input, before: heroState(), seq0: A.seq, floorBefore: core.status.floorId,
@@ -329,7 +329,23 @@
     };
 
     // ---------- 事件钩子 ----------
-    wrapAsync(core, 'changeFloor');
+    // changeFloor 的签名是 (floorId, stair, heroLoc, time, callback)：回调在第 5 个参数，而且 heroLoc 与 time 都可以省略
+    // （例如楼层传送器界面只调用 core.changeFloor(toFloor, stair)）。所以"完成通知"不能追加到参数列表末尾，
+    // 必须放在 callback 的位置；否则传送之后 pendingAsync 永远不会归零，页面会被永久判定为"未稳定"。
+    wrap(core, 'changeFloor', function (orig, args) {
+      var a = Array.prototype.slice.call(args);
+      A.pendingAsync++;
+      var done = false;
+      var fin = function () { if (!done) { done = true; A.pendingAsync--; } };
+      if (isFn(a[4])) {
+        var userCb = a[4];
+        a[4] = function () { fin(); return userCb.apply(this, arguments); };
+      } else {
+        while (a.length < 4) a.push(undefined);
+        a[4] = fin;
+      }
+      try { return orig.apply(this, a); } catch (e) { fin(); throw e; }
+    });
     wrap(core, 'changeFloor', function (orig, args) {
       var from = core.status.floorId;
       A._floorBefore = args[0];
@@ -393,14 +409,30 @@
       });
       return r;
     });
+    // 开门事件：带钥匙的门在 openDoor 入口同步扣钥匙（needKey=true）；不消耗钥匙的门（楼层脚本以 openDoor 动作打开的铁门等）
+    // 在开门动画结束后由回调通知。只按"是否消耗了钥匙"记录会把后者漏成"无效果移动"，
+    // 因此统一在完成回调里记录：key_used 是消耗的钥匙，未消耗时为 null（keyless: true）。
+    // 缺钥匙、特殊门等没有真正打开的门不会走到回调，也不会记录。
     wrap(core, 'openDoor', function (orig, args) {
       var keysBefore = Object.assign({}, core.status.hero.items.keys);
-      var r = orig.apply(this, args);
-      var keysAfter = core.status.hero.items.keys;
-      var used = null;
-      Object.keys(keysBefore).forEach(function (k) { if (keysBefore[k] !== keysAfter[k]) used = k; });
-      if (used) { A.metrics.doors_opened++; log('door_open', { door: args[0], x: args[1], y: args[2], key_used: used }); }
-      return r;
+      var doorId = args[0], dx = args[1], dy = args[2];
+      // 只有调用前门确实在原地，才可能算作"打开了门"（引擎对不存在的门会直接回调，不能记成开门）
+      var hadDoor = core.terrainExists(dx, dy, doorId);
+      var userCb = args[4];
+      var logged = false;
+      var record = function () {
+        if (logged) return; logged = true;
+        if (!hadDoor) return;
+        if (core.terrainExists(dx, dy, doorId)) return; // 门仍在原地：没有打开
+        var keysAfter = core.status.hero.items.keys;
+        var used = null;
+        Object.keys(keysBefore).forEach(function (k) { if (keysBefore[k] !== keysAfter[k]) used = k; });
+        A.metrics.doors_opened++;
+        log('door_open', { door: doorId, x: dx, y: dy, key_used: used, keyless: !used });
+      };
+      var a = Array.prototype.slice.call(args);
+      a[4] = function () { record(); if (isFn(userCb)) return userCb.apply(this, arguments); };
+      return orig.apply(this, a);
     });
     wrap(core, 'setFlag', function (orig, args) {
       var name = args[0];

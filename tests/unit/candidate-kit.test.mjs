@@ -16,7 +16,7 @@ test('candidate kit: rules.md is identical to the public instructions served by 
 
 test('candidate kit: self-contained and free of tokens, judge internals and admin endpoints', () => {
   const files = fs.readdirSync(KIT);
-  assert.deepEqual(files.sort(), ['README.md', 'candidate-client.mjs', 'candidate-prompt.md', 'rules.md']);
+  assert.deepEqual(files.sort(), ['README.md', 'candidate-client.mjs', 'candidate-prompt-r2.md', 'candidate-prompt.md', 'rules.md']);
   const client = fs.readFileSync(path.join(KIT, 'candidate-client.mjs'), 'utf8');
   // 不 import 评测器源码，不调用管理接口，不使用管理令牌，不包含任何硬编码的令牌
   assert.equal(/^\s*import .* from '\.\.\/src/m.test(client), false);
@@ -28,8 +28,29 @@ test('candidate kit: self-contained and free of tokens, judge internals and admi
     assert.equal(/oracle|reference_route|judge_rationale|vendor\/magic-tower|src\/diagnostics/.test(text), false, `${f} references judge internals`);
   }
   // 提示词与规则里没有路线提示
-  const prompt = fs.readFileSync(path.join(KIT, 'candidate-prompt.md'), 'utf8');
-  for (const s of ['先开', '先拿', '左门', '右门', '通关路线', '最优解']) assert.equal(prompt.includes(s), false, `prompt contains "${s}"`);
+  for (const pf of ['candidate-prompt.md', 'candidate-prompt-r2.md']) {
+    const prompt = fs.readFileSync(path.join(KIT, pf), 'utf8');
+    for (const s of ['先开', '先拿', '左门', '右门', '通关路线', '最优解']) assert.equal(prompt.includes(s), false, `${pf} contains "${s}"`);
+  }
+});
+
+test('candidate prompt r2 keeps the corrected wording: action counting, no universal damage formula, verified output commands, limited retries', () => {
+  const p = fs.readFileSync(path.join(KIT, 'candidate-prompt-r2.md'), 'utf8');
+  // 一次决定一个对外动作；语义动作可能展开成多个原子输入，以评测器计数为准
+  assert.ok(p.includes('一次决定提交一个对外动作'));
+  assert.ok(p.includes('语义动作可能展开成多个原子输入，以评测器计数为准'));
+  // 不再给出简化的统一战斗公式，改为引用观测里的显伤、手册与提示
+  assert.equal(p.includes('⌊(怪物生命'), false, 'the simplified universal damage formula must not be restated');
+  assert.ok(p.includes('不要把某个简化的普通攻击公式套用到所有怪物上'));
+  // 只给出已实现并由端到端测试验证的输出参数
+  for (const s of ['node candidate-client.mjs observe', 'node candidate-client.mjs act --actions action.json', '--out reply.json', 'slice --file reply.json --offset 0 --length 4000', '--pretty', '--summary']) assert.ok(p.includes(s), `prompt mentions ${s}`);
+  // 主动放弃与评测器异常分开；对 5xx / network_error 的有限重试政策
+  assert.ok(p.includes('评测器异常'));
+  assert.ok(p.includes('最多再重试 **2 次**'));
+  assert.ok(p.includes('infrastructure_error'));
+  // 历史提示词保留不改
+  const old = fs.readFileSync(path.join(KIT, 'candidate-prompt.md'), 'utf8');
+  assert.ok(old.includes('一次动作 = 一次原子输入'));
 });
 
 test('candidate kit client: request ids are unique per call and retries reuse the caller-supplied id', async () => {

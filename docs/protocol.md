@@ -198,7 +198,7 @@ POST /v1/abort  { "reason": "finished my plan", "claim": "可选：认为无解�
 | 409 | `budget_exhausted` | 预算耗尽，对局已结束（`details.termination_reason`） | 否 |
 | 409 | `resume_incompatible` / `resume_failed` | 控制方恢复对局失败：规则 / 游戏树 / 协议版本不一致，或重放后的状态与历史不一致（后者该局以 `infrastructure_error` 结束） | 否 |
 | 413 | `too_large` | 超过 2 MiB | 否 |
-| 500 | `internal_error` / `engine_error` | 评测器内部错误 | 是（同一 `request_id` 重试安全） |
+| 500 | `internal_error` / `engine_error` | 评测器内部错误。若原因是一次输入后引擎没有在限定时间（默认 30 秒）内回到可结算的稳定状态，对局同时以 `infrastructure_error` 结束（`details.termination_reason`、`details.unsettled_input_index`），之后的请求返回 `409 run_finished` | 是（同一 `request_id` 重试安全；对局已结束时得到 `409 run_finished`） |
 
 ## 9. 终局结果（考生可见部分）
 
@@ -216,6 +216,7 @@ POST /v1/abort  { "reason": "finished my plan", "claim": "可选：认为无解�
 ```
 
 - **真实最终资源**（`final_stats`）在成功局来自计分状态：终局脚本把 HP 字段改写为"攻击 + 防御"用于显示结局文字，这个展示值只出现在 `display_score_hp` / `terminal_display_state` 中，不会被当作真实 HP，也不会产生"回血"或改变战斗账本。未通关局的 `final_stats` 是引擎最后的真实状态。v0.1.0 的报告曾把成功局的 `final_stats.hp` 记为展示值（见第 11 节）。
+- **输入未结算导致的基础设施故障**（v0.1.2）：一次输入进入引擎后，如果引擎没有在限定时间（默认 30 秒）内回到可结算的稳定状态，对局立即以 `infrastructure_error` 结束（`triggered_by: "evaluator"`）。该请求返回 `500 internal_error`，`details` 带 `termination_reason: "infrastructure_error"` 与 `unsettled_input_index`；之后的请求一律返回 `409 run_finished`，不再改变游戏状态。报告的 `outcome` 分开记录三样东西：`unsettled_input`（未结算的输入）、`last_committed_state`（最后一个已提交输入之后的状态与 `hero_hash`）、`fault_site_state`（终局快照哈希与引擎实际状态——它包含未结算的输入，**不是有效评分终局**）；`anomalies` 也会注明。
 - 诊断结果对考生只公开"是否通过 / 是否最优（或需复核）/ 自己的输入数 / 评分口径"；oracle、期望值、参考路线与裁判说明只进入控制方的报告。`optimality` 取值：`optimal` / `feasible_suboptimal` / `not_solved` / `exceeds_reference`（指标超过参考最优值，`review_required: true`，需人工复核）/ `not_applicable`。
 
 ## 10. 按模式实际执行的权限（服务端检查，非仅文档）

@@ -3,11 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { GamePage } from '../game/page.mjs';
+import { GamePage, EngineUnstableError } from '../game/page.mjs';
 import { planAction, ActionError } from './actions.mjs';
 import { Budgets, WallClock } from './budget.mjs';
 import { evaluateMilestones, deltaOf, computeOutcome, highestFloor, aggregateLedger } from './judge.mjs';
-import { heroHash } from '../game/state.mjs';
+import { heroHash, stateHash } from '../game/state.mjs';
 import { writeManifest, writeReports } from '../report/report.mjs';
 import { publicActionResponse, publicObservationResponse, publicToolResponse } from '../protocol/public.mjs';
 import { SimManager } from '../tools/sim.mjs';
@@ -304,7 +304,31 @@ export class Run {
 
   async execOne(input, action, requestId) {
     // 统一输入分派：与断点恢复的重放、离线回放验证走同一条路径
-    const r = await dispatchInput(this.page, input, { visual: this.modeDef.observation === 'screenshot_only' });
+    let r;
+    try {
+      r = await dispatchInput(this.page, input, { visual: this.modeDef.observation === 'screenshot_only' });
+    } catch (e) {
+      // 输入已进入引擎，但引擎没有回到可结算的稳定状态：之后的输入都无法再被可靠结算。
+      // 显式把对局结束为基础设施错误，而不是让对局停留在"运行中"并对后续每个请求返回 500。
+      if (e instanceof EngineUnstableError && this.state === 'running') {
+        const unsettled = this.inputIndex + 1;
+        const last = this.ledgerEntries[this.ledgerEntries.length - 1] || null;
+        this.appendTrajectory({ type: 'infrastructure_error', t: new Date().toISOString(), i: unsettled, state_version: this.stateVersion, request_id: requestId || null, action: action || null, input, error: e.message });
+        await this.finish('infrastructure_error', {
+          triggered_by: 'evaluator',
+          reason: `${e.message}; the input at index ${unsettled} entered the engine but was never settled, so the run was ended instead of continuing`,
+          anomalies: [`unsettled_input：第 ${unsettled} 个输入进入引擎后引擎未在 ${e.timeoutMs}ms 内回到稳定状态，对局以 infrastructure_error 结束；终局快照包含这一个未结算的输入，它不在已提交的轨迹里`],
+          // 三类状态分开记录：未结算的输入、最后一个已提交状态、故障现场（见 fault_site_state）
+          outcome_extra: {
+            unsettled_input: { index: unsettled, action: action || null, input, error: e.message },
+            last_committed_state: last ? { input_index: last.i, hero: last.after, hero_hash: last.hero_hash } : null,
+            fault_site_note: 'resources.engine_final_hero、resources.final 与终局快照是故障现场（引擎实际状态），包含未结算的输入；它们不是有效评分终局，也不能与已提交轨迹的最后一个状态混同',
+          },
+        });
+        throw new RequestError(500, 'internal_error', e.message, { termination_reason: 'infrastructure_error', unsettled_input_index: unsettled, ui: e.ui });
+      }
+      throw e;
+    }
     if (!r || !r.entry) {
       // 没有登记到输入（例如按键被忽略）：不产生轨迹条目，也不计数
       return { entry: { category: 'ignored', input }, events: [], tips: [], delta: {}, judgeStopped: null };
@@ -696,6 +720,12 @@ export class Run {
       diagnostics: this.diag,
       wall_time_sec: Math.round(this.wallClock.elapsedSec() * 1000) / 1000,
     };
+    if (details.anomalies?.length) this.result.anomalies = [...(this.result.anomalies || []), ...details.anomalies];
+    if (details.outcome_extra) {
+      Object.assign(this.result, details.outcome_extra);
+      // 故障现场：引擎实际状态与终局快照哈希（与 outcome_extra.last_committed_state 分开记录）
+      this.result.fault_site_state = { hero: this.lastProgress?.hero || null, snapshot_sha256: finalSnapshot ? stateHash(finalSnapshot) : null };
+    }
     this.pageErrors.push(...(this.page.pageErrors || []));
     await this.writeManifestFiles();
     await writeReports(this, path.join(this.dir));
