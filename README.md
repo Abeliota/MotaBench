@@ -130,7 +130,7 @@ node bin/motabench.mjs aggregate runs --out exports\summary.md --json exports\su
 
 **让真实模型参加**：默认方式见 [AGENT_START.md](AGENT_START.md)——在当前主对话里用 `motabench session start` 开局，由当前模型自己观察、决策、提交动作，结束后 `session replay` / `session package` 生成统一结果包；开发会话参试、读过源码、知道以前的试跑结果都作为条件如实声明（`--developer-agent` / `--exposed-to-source`），不会自动判无效。外部 Agent 也可以用自包含的 [`candidate-kit/`](candidate-kit/README.md)（零依赖通信客户端 + 公共规则 + 提示词模板）：把目录复制给对方，创建对局后提供评测器地址与 `candidate_token` 即可。开发者 Agent 的一次开发条件试跑记录见 [docs/first-trial.md](docs/first-trial.md)。
 
-样例报告：[examples/sample-run-v0.1.1/report.md](examples/sample-run-v0.1.1/report.md)（v0.1.1 口径）；v0.1.0 的历史样例 [examples/sample-run/report.md](examples/sample-run/report.md) 原样保留（旧口径，聚合时不纳入）；真实模型试跑的材料在 [examples/first-trial-v0.1.1/](examples/first-trial-v0.1.1/)，第一次独立考生预实验的材料在 [examples/independent-pilot-v0.2/](examples/independent-pilot-v0.2/)（另附裁定 sidecar `ruling.json` 与重建核对过哈希的冻结计划原始字节 `plan-frozen-original.md`；聚合时该局按裁定剔除、仍计入试验总数）。
+样例报告：[examples/sample-run-v0.1.1/report.md](examples/sample-run-v0.1.1/report.md)（v0.1.1 口径）；v0.1.0 的历史样例 [examples/sample-run/report.md](examples/sample-run/report.md) 原样保留（旧口径，聚合时不纳入）；真实模型试跑的材料在 [examples/first-trial-v0.1.1/](examples/first-trial-v0.1.1/)，第一次独立考生预实验的材料在 [examples/independent-pilot-v0.2/](examples/independent-pilot-v0.2/)（另附裁定 sidecar `ruling.json` 与重建核对过哈希的冻结计划原始字节 `plan-frozen-original.md`；聚合时该局按裁定剔除、仍计入试验总数）。v0.2.1 战报的**工程演示**（`engineering_check`，固定脚本动作，**不是** Agent 游戏成绩）结果包与战报 / 截图示例在 [examples/battle-report-demo/](examples/battle-report-demo/)（另附 `examples/battle-report-demo.zip`；目录内 `attempts/<run_id>/battle-report.md` 与 `attempts/<run_id>/screenshots/battle-*.png`）。
 
 ## 4. 仓库结构
 

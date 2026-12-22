@@ -127,7 +127,7 @@ node bin/motabench.mjs session note --file <JSON 文件>
 
 - 自动化测试：`tests/unit/battle.test.mjs`（笔记校验、重复 / 冲突 / 状态不匹配 / 结束规则、Markdown 渲染、附件检查）与 `tests/e2e/battle-report.test.mjs`（真实浏览器：自动开局 / 终局截图、intent → result → correction、重复安全、状态不匹配不贴错图、记录不消耗考生预算且不改游戏状态、墙钟自然流逝、结束后缓存引用、页面故障 unavailable + 最近图片位置、visual 模式无结构化泄漏、导出相对链接、回放一致）；`tests/e2e/session.test.mjs` 覆盖 `session note --file`、导出与结果包 / zip 内的战报与相对链接。
 - 实际执行记录见 [docs/verification.md](verification.md) 的 v0.2.1 一节。
-- **工程演示**（`attempt_class: engineering_check`，固定脚本动作的流程验证，**不是**真实模型游戏成绩）：见 [examples/battle-report-demo/](../examples/battle-report-demo/)（结果包目录与 `.zip`，含 `battle-report.md` 与真实截图）。
+- **工程演示**（`attempt_class: engineering_check`，固定脚本动作的流程验证，**不是**真实模型游戏成绩）：对局 `run-20261222100217-c500b2cb`（structured / clear / pilot-v1；18 次开场确认 + 2 次上移后主动结束；3 个关键节点、1 条更正、4 张真实截图；回放 20 / 20 步一致），示例结果包目录与 `.zip` 在 [examples/battle-report-demo/](../examples/battle-report-demo/) 与 [examples/battle-report-demo.zip](../examples/battle-report-demo.zip)。战报正文示例：[examples/battle-report-demo/attempts/run-20261222100217-c500b2cb/battle-report.md](../examples/battle-report-demo/attempts/run-20261222100217-c500b2cb/battle-report.md)；截图示例：同目录 `screenshots/battle-0001.png` … `battle-0004.png`。
 
 ## 8. 已知限制
 

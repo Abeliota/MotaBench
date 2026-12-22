@@ -42,7 +42,7 @@ v0.2.1 在现有主对话自助流程上增加战报：Agent 在游玩过程中�
 
 **工程演示（`attempt_class: engineering_check`，固定脚本动作；不是真实模型游戏成绩）**
 
-工程演示对局 `run-20261222100217-c500b2cb`（`engineering_check`，固定脚本动作：18 次开场确认 + 2 次上移；**不是**真实模型游戏成绩）已通过真实 CLI 完成：`session note --file` 记录 3 个关键节点（含 1 条更正）、4 张真实游戏页面截图（开局 / 两次结果 / 终局，均为 PNG；已实际查看确认是游戏画面 + 状态栏）、结束后补 `result` 引用 `cached_final` 终局图、`session replay` 20 / 20 步一致且终局哈希匹配、`session export` 含战报 / 事件日志 / 4 张截图；示例结果包（目录与 `.zip`）及解压核对记录随下一条提交加入 [examples/battle-report-demo/](../examples/battle-report-demo/)。
+工程演示对局 `run-20261222100217-c500b2cb`（`engineering_check`，固定脚本动作：18 次开场确认 + 2 次上移；**不是**真实模型游戏成绩）通过真实 CLI 完成：`session note --file` 记录 3 个关键节点（含 1 条更正）、4 张真实游戏页面截图（开局 / 两次结果 / 终局，均为 PNG；已实际查看确认是游戏画面 + 状态栏）、结束后补 `result` 引用 `cached_final` 终局图、`session replay` 20 / 20 步一致且终局哈希匹配、`session export` 含战报 / 事件日志 / 4 张截图。结果包在 v0.2.1 提交的干净工作区上重新打包（`workspace_dirty: false`），示例副本在 [examples/battle-report-demo/](../examples/battle-report-demo/)（目录与 `examples/battle-report-demo.zip`，16 个文件）。实际解压核对：`summary.json` 的 `attempt.battle_report`（`present: true`、`notes_count: 3`、4 张引用图片、`screenshots_missing: []`）、`experiment.json` 的 `battle_report` 声明（`enabled: true`、`agent_reread_report: true`、`used_screenshots_for_decisions: false`）、`summary.md` 的战报链接与逐张图片、`summary.files` 的 16 个文件在目录与 zip 内全部存在；`battle-report.md` 的 4 个相对图片链接（`screenshots/battle-0001.png` … `battle-0004.png`，其中 `battle-0004.png` 被节点 3 与终局段各引用一次）在目录与 zip 内逐张解析为 PNG；战报无绝对路径 / URL；包与 zip 中不含管理令牌或考生令牌。
 
 ### 2.0 v0.2.0（默认使用方式：当前主对话直接测评与统一结果交付）
 
