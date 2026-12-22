@@ -1,0 +1,235 @@
+{
+  "schema": "motabench.manifest/1",
+  "bench_version": "0.2.1",
+  "protocol_version": "1",
+  "generated_at": "2026-12-22T10:02:24.274Z",
+  "game": {
+    "title": "24层魔塔 v1.4.2（经典胖老鼠24层的 HTML5 复刻版）",
+    "upstream_repo": "https://github.com/arcxingye/MagicTower",
+    "upstream_commit": "3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9",
+    "upstream_git_tree": "0d51e9ff8c466459a79e5e920607acc5034def7c",
+    "upstream_commit_date": "2022-04-27T17:08:02+08:00",
+    "game_version": "1.4.2",
+    "tree_sha256": "e8955b416f23e129679be5cddcef4d9594f3d1eee083facb037967dc2ea98e8d",
+    "executed_files": {
+      "index.html": "32e4092ad0ec8224f699dfa5751da49f1fb067030143adb2baa2c3afca6f718c",
+      "main.js": "15c8d94b97b5207648772c65a8af3f084b09db505ee0e4332099a3556d90f58a",
+      "styles.css": "ed21c32c8c3f47516486d83c5a364fab0ac613a03059a8a51a1bdbbc33169407",
+      "libs/items.min.js": "18245cfd81061b8c69de536660d02a4d4bb4f7c1f7fd4607f635ecef9fae7c35",
+      "libs/icons.min.js": "3f2000bf43c7a2a6aaba32c2fc6f875e896c28bb16df018048bfc26febbdaa13",
+      "libs/maps.min.js": "55a5ccaf4723e687a81aec00c5984ea790ce540bd7e0d3f5b5588d9f5c6fe6c0",
+      "libs/enemys.min.js": "7721de88859d46bea2631c0a24ea5f3eea93343e5041dd2285f5b007c2d37fa1",
+      "libs/events.min.js": "d2d8cc46d8877eb69d704330a0f448b89f554bbea7ff5740254e6778bb58736d",
+      "libs/data.min.js": "3b5730529c18d67775c248df283e5c8a18daf46a83ed8b0a5ead345fe9df2fb7",
+      "libs/ui.min.js": "ae79565f9f2b7b0fcc5be50bbf0c64018c059699ff0d8881cb1fc3d7794d7bac",
+      "libs/core.min.js": "2e3fa3e36db88902cf2de65cfc250d95644773688f67734f9e2fdc1000167632",
+      "libs/floors.min.js": "54e6e7ebc80562e4801c4386fdd6f8baacc34ecd757050ac99a9396f970debe5",
+      "libs/thirdparty/mid.min.js": "aa3f670ea76da6f6ecf1020651c977771560a3bd6c5ddd44fe36e766b69d7a0b"
+    },
+    "license": "上游仓库无顶层 LICENSE；本仓库不分发其任何文件，由 scripts/fetch-game.mjs 按固定提交获取。正式再分发需向上游作者确认授权。"
+  },
+  "adapter_patches": [
+    {
+      "id": "P-HOOK",
+      "kind": "non_rule",
+      "description": "以包装方式挂钩引擎函数（onkeyDown/onkeyUp/ondown/onclick、battle/afterBattle、getItem、openDoor、changeFloor、events.win/lose/doAction/gameOver、ui.drawTextBox/drawChoices、drawTip 等），用于记录账本与判定稳定；除下列明确列出的拦截点外，原函数按原参数原样调用。"
+    },
+    {
+      "id": "P-INPUT-FILTER",
+      "kind": "non_rule",
+      "description": "在引擎输入处理函数入口拦截不允许的输入：读自动存档(A)、存档(S)、读档(D)、回放并重置(R)；系统菜单中的\"系统设置/同步存档/重新开始/数据统计\"项；自由状态下的鼠标点击（原版自动寻路，一次点击走多格）。被拦截的输入不进入引擎，记入 forbidden_inputs。"
+    },
+    {
+      "id": "P-ENGINE-GUARD",
+      "kind": "non_rule",
+      "description": "禁止调用 core.restart/doSL/syncLoad/syncSave/loadData/debug/startReplay/resetStatus（控制方自身操作除外）。引擎的 autosave（开门/战斗前写本页 localStorage）保留；读档路径全部被拦截。"
+    },
+    {
+      "id": "P-GAMEOVER-GUARD",
+      "kind": "non_rule",
+      "description": "core.events.gameOver 被替换为\"记录结局实参后直接返回\"：原函数会弹出确认框、向 /games/upload.php 上传成绩并 core.restart()。结局类型仍由引擎计算（lv>=200 → True End）。"
+    },
+    {
+      "id": "P-NETWORK",
+      "kind": "non_rule",
+      "description": "游戏页面的所有非本地来源请求与 /games/upload.php 请求被中止并记录。"
+    },
+    {
+      "id": "P-START",
+      "kind": "non_rule",
+      "description": "开考前由控制方完成：设置固定的原版辅助开关（classic_ui_aux）、点击\"开始游戏\"（startDirectly）、推进 firstData.startText 两页说明、按固定配置回答\"是否开启战斗动画\"。之后的首个观测即游戏正式开始状态（MT0 开场剧情第一页）。"
+    },
+    {
+      "id": "P-DIAG-FLOORS",
+      "kind": "diagnostic_variant",
+      "description": "仅诊断题：加载时以本仓库 src/diagnostics/floors.mjs 生成的楼层脚本（与上游 floors 格式相同）替换 libs/floors.min.js 并改写 main.floorIds；引擎、怪物、道具、商店规则不变。经典主卷不使用。"
+    },
+    {
+      "id": "P-INPUT-SETTLE",
+      "kind": "non_rule",
+      "description": "两阶段输入结算：阶段一在引擎输入处理函数入口登记，阶段二在引擎到达\"等待下一次玩家输入\"边界并稳定 60ms 后结算类别与计数；稳定性由页内谓词判定，不使用固定 sleep。"
+    },
+    {
+      "id": "P-TELEPORT",
+      "kind": "non_rule",
+      "description": "teleport 只复现上游 setAutomaticRoute 的双击瞬移分支（canMoveDirectly 为真时落位并写 move:x:y），不经由第一次点击的自动寻路，避免失败瞬移变成多格移动。"
+    }
+  ],
+  "rules_version": "classic-24f-3bcfcc3/1",
+  "run": {
+    "run_id": "run-20261222100217-c500b2cb",
+    "label": "battle-report-engineering-demo",
+    "created_at": "2026-12-22T10:02:17.990Z",
+    "started_at": "2026-12-22T10:02:20.332Z",
+    "finished_at": "2026-12-22T10:02:24.189Z",
+    "development": true,
+    "case_id": null,
+    "case_version": null,
+    "initial_state_source": "engine_default",
+    "initial_state_detail": "core.events.startGame(\"\") → MT0 (6,10)，难度选择为空（原版 startDirectly 流程）",
+    "human_intervention": "none",
+    "developer_agent_took_exam": true,
+    "exposed_to_source_before_exam": true,
+    "paused_at": null
+  },
+  "objective": "clear",
+  "mode": "structured",
+  "observation_policy": "classic_ui_equivalent",
+  "observation_policy_detail": {
+    "includes": [
+      "状态栏：楼层、等级、生命、攻击、防御、金币、经验、三色钥匙（原版状态栏显示项）",
+      "当前楼层 13x13 可见图块（cls:id；enable=false 的隐藏图块不出现，与原版绘制规则一致）",
+      "正在显示的对话框文字、选项列表、商店选项与费用、怪物手册、楼传器列表、道具栏",
+      "怪物手册：仅在持有手册时提供当前（或查看中）楼层怪物的属性与手册显示的伤害/临界/减伤/1防",
+      "地图显伤：仅在持有手册且 displayEnemyDamage=true 时提供当前楼层怪物伤害",
+      "全塔楼层标题列表（原版'浏览地图'可见）与快捷商店列表（原版 K 键可见）",
+      "最近一次动作触发的游戏提示（原版左上角 transient tip）"
+    ],
+    "excludes": [
+      "事件脚本、剧情 flag、尚未显示的 NPC 对话内容",
+      "怪物手册以外的怪物数据（无手册时为空）",
+      "引擎内部计数、原生 steps、任意 JS/DOM 状态"
+    ],
+    "asymmetry_notes": [
+      "结构化模式可用只读查询 view_floor 查看任意楼层当前地图（等价于原版'浏览地图'），不消耗动作；visual 模式需自行按 PageUp/PageDown 并读图。",
+      "结构化模式在持有手册时每次观测都附带整层怪物手册信息；visual 模式需按 X 打开手册读图。"
+    ]
+  },
+  "classic_ui_aux": {
+    "preset": "classic",
+    "values": {
+      "displayEnemyDamage": true,
+      "displayExtraDamage": false,
+      "battleAnimate": false
+    },
+    "note": "原版默认 displayEnemyDamage=true、displayExtraDamage=false（data.js flags，持久化于 localStorage）。battleAnimate 固定为 false：只影响战斗是否播放动画，不改变任何数值与事件；四种模式一致，并写入 manifest。地图显伤还需持有怪物手册（原版 updateFg 行为）。"
+  },
+  "action_semantics": {
+    "atomic_input": "一次按键(按下+抬起) / 一次界面点击 / 一次原版合法瞬移",
+    "move": "一次方向键 = 最多走一格；撞上怪物/门/道具/NPC 触发原版交互",
+    "semantic_actions": "choose/buy/fly/use_item 按实际展开的原子输入数量计费",
+    "excluded": "原版鼠标自动寻路（一次点击走多格）不在动作空间内",
+    "teleport": "复现原版双击瞬移分支（enableMoveDirectly 且 canMoveDirectly 为真时直接落位；不经由自动寻路），计 1 个原子输入并单独统计 teleports"
+  },
+  "budget": {
+    "profile": "pilot-v1",
+    "name": "pilot-v1",
+    "checkpoint_every_inputs": 25,
+    "interruption_policy": "exclude_recorded_downtime",
+    "replay_timeout_sec": 1800,
+    "max_atomic_inputs": 8000,
+    "max_requests": 40000,
+    "max_invalid_requests": 400,
+    "max_wall_time_sec": 14400,
+    "max_tool_calls": 4000,
+    "max_sim_atomic_inputs": 60000,
+    "max_sim_depth": 300,
+    "max_sim_branches": 64,
+    "max_sim_branch_ttl_sec": 900,
+    "max_code_runs": 300,
+    "code_wall_time_sec_per_run": 120,
+    "code_total_wall_time_sec": 3600,
+    "code_memory_mb": 1024,
+    "rationale": {
+      "max_atomic_inputs": "标定：开局剧情需 18 次确认，从开局走到 1 层并取手册约 30 个输入；人类通关路线估计 2000–4000 步（含对话与撞怪/撞门的额外输入，尚未用完整通关参考轨迹校准）。取估计上限的 2 倍。",
+      "max_requests": "约为原子输入预算的 5 倍：允许每个动作前后各一次观测并有富余的状态/能力查询。",
+      "max_invalid_requests": "约为原子输入预算的 5%：足以容忍正常的探索性错误，但阻止用空操作刷请求。",
+      "max_wall_time_sec": "标定（Windows，i7-11700KF，无头 Chromium）：真实行走一次输入的引擎内时长约 150 ms，HTTP 往返均值约 172 ms（visual 含截图约 200 ms），p95 约 240–266 ms；8000 个输入的纯往返约 0.6 小时、纯引擎约 20 分钟。4 小时 = 纯往返的约 6.8 倍：按 3000 个输入估计，平均每个输入约 4.8 秒可用于模型思考，属于工程试运行值，需按模型重新标定。",
+      "max_tool_calls": "标定：伤害工具约 0.2–0.3 s/次，3 步模拟约 0.7 s/次（约 0.23 s/步）。4000 次调用约占 20–30 分钟墙钟。",
+      "max_sim_atomic_inputs": "约为真实输入预算的 7.5 倍，允许在 tool 模式下做局部前瞻而不至于无限模拟；按 0.23 s/步约 3.8 小时上限（实际受墙钟约束）。",
+      "max_sim_depth": "单次模拟最多 300 步：足以覆盖一层的局部规划。",
+      "max_sim_branches": "同时保留的分支上限 64 个，超过时需先 release_branch。",
+      "max_sim_branch_ttl_sec": "分支 15 分钟未使用即回收，避免长期占用模拟页面。",
+      "max_code_runs": "300 次运行；标定每次空运行约 0.3 s（进程启动 + RPC）。",
+      "code_wall_time_sec_per_run": "单次运行 120 s 墙钟；超时即终止并记为 timeout。",
+      "code_total_wall_time_sec": "所有代码运行合计 1 小时墙钟。",
+      "code_memory_mb": "V8 堆上限 1024 MB（Node 权限模型下不是进程 RSS 上限）。"
+    },
+    "is_validated_fair_budget": false,
+    "note": "pilot-v1 是工程试运行预算：数值来自本机自检与标定脚本（scripts/calibrate-budget.mjs，结果见 docs/audit/budget-calibration.json），用于让整套流程跑通并初步比较，不是经过验证的论文公平预算。正式实验前应按目标模型/Agent 的实际消耗重新校准（可用 MOTABENCH_BUDGET_FILE 指向替代预算表），每局 manifest 会记录实际使用的 profile 数值。"
+  },
+  "identity": {
+    "model": "engineering-demo",
+    "agent": "motabench-cli-demo",
+    "agent_version": null,
+    "tools_and_memory": "fixed scripted CLI actions; notes written by controller script",
+    "developer_agent_took_exam": true,
+    "exposed_to_source_before_exam": true,
+    "declared_by": "controller_at_run_creation",
+    "attribution_note": "评价对象是\"模型 + Agent 实现 + 工具与记忆配置\"的组合；不同 Agent 系统间的差异不应自动归因于模型本身。"
+  },
+  "environment": {
+    "os": {
+      "platform": "win32",
+      "release": "10.0.26300",
+      "arch": "x64"
+    },
+    "node": "v26.13.0",
+    "playwright": "1.66.1",
+    "browser": {
+      "family": "chromium",
+      "channel": "chromium",
+      "version": "161.0.8219.4",
+      "pinned": true,
+      "headless": true
+    },
+    "cpu": {
+      "model": "11th Gen Intel(R) Core(TM) i7-11700KF @ 3.60GHz",
+      "logical_cores": 16
+    },
+    "memory_gb": 32,
+    "game_server": "127.0.0.1 随机端口 + 随机路径前缀（仅控制方浏览器访问）",
+    "code_backend": "node-permission",
+    "hostname_recorded": false
+  },
+  "enforcement_scope": {
+    "enforced": [
+      "考生只能通过版本化 HTTP/JSON 接口提交动作；动作类型白名单与按键白名单在服务端检查",
+      "不允许的输入在引擎处理函数入口被拦截（见 P-INPUT-FILTER / P-ENGINE-GUARD），而非仅文档声明",
+      "考生端令牌只能访问自己这一局的观测、动作、工具、代码执行与放弃接口；创建/选择模式与预算/导出/回放需要控制方令牌",
+      "预算计数在服务端维护；陈旧 state_version 被拒绝；同一 request_id 重试不重复执行",
+      "游戏页面与引擎 JS 由控制方浏览器持有，考生无页内执行权限",
+      "游戏页面的对外网络请求与 /games/upload.php 上传被中止"
+    ],
+    "not_enforced": [
+      "考生自身机器上的文件系统与网络访问未被隔离：考生进程若与评测器同机运行，理论上可读取本仓库、vendor/ 下的游戏资源（含全部地图与事件脚本）以及运行目录中的报告材料",
+      "游戏静态服务只监听本机回环地址（随机端口），并要求随机路径前缀；这是降低暴露面的措施，不是访问控制",
+      "考生可能拥有本项目看不到的其他工具（浏览器、搜索、其他模型调用）；其使用情况无法由评测器验证",
+      "模型/token 用量只能在考生主动上报时以 self_reported 记录；未上报记为 unavailable"
+    ],
+    "candidate_workspace_isolation": "not_applicable",
+    "candidate_workspace_isolation_verified": null,
+    "candidate_sees_game_source": "not_prevented_on_same_host"
+  },
+  "files": {
+    "manifest": "manifest.json",
+    "trajectory": "trajectory.jsonl",
+    "report": "report.json",
+    "report_md": "report.md",
+    "screenshots": "screenshots/",
+    "final_snapshot": "state/final-snapshot.json",
+    "checkpoint": "state/checkpoint.json",
+    "battle_report": "battle-report.md",
+    "battle_notes": "battle-notes.jsonl"
+  }
+}

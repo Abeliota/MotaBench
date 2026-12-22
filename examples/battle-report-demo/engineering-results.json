@@ -1,0 +1,54 @@
+{
+  "schema": "motabench.engineering-results/1",
+  "generated_at": "2026-12-22T10:02:29.584Z",
+  "executed": [
+    {
+      "name": "npm test",
+      "kind": "unit",
+      "result": "pass",
+      "detail": "105/105"
+    },
+    {
+      "name": "npm run test:e2e",
+      "kind": "e2e",
+      "result": "pass",
+      "detail": "67/67"
+    },
+    {
+      "name": "npm run test:cli",
+      "kind": "cli",
+      "result": "pass",
+      "detail": "43/43 checks passed; CLI SMOKE OK"
+    },
+    {
+      "name": "npm run selftest",
+      "kind": "selftest",
+      "result": "pass",
+      "detail": "30/30"
+    },
+    {
+      "name": "npm run selftest -- --full",
+      "kind": "selftest",
+      "result": "pass",
+      "detail": "55/55"
+    },
+    {
+      "name": "node bin/motabench.mjs doctor --mode structured",
+      "kind": "doctor",
+      "result": "pass",
+      "detail": "exit 0"
+    },
+    {
+      "name": "npm run audit",
+      "kind": "audit",
+      "result": "pass",
+      "detail": "summary: {\"units_total\":9,\"units_fully_equivalent\":8,\"units_with_known_differences\":1,\"undocumented_differences\":0,\"status\":\"pass\"}; report: docs/audit/game-source-audit.json"
+    }
+  ],
+  "not_run": [
+    {
+      "name": "Docker 后端与容器参考",
+      "reason": "本机 Docker 守护进程未运行，未验证"
+    }
+  ]
+}
