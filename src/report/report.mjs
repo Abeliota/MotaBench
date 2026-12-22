@@ -103,7 +103,7 @@ export async function writeManifest(run, file) {
     },
     environment: run.env.environmentInfo(),
     enforcement_scope: enforcementScope(run),
-    files: { manifest: 'manifest.json', trajectory: 'trajectory.jsonl', report: 'report.json', report_md: 'report.md', screenshots: 'screenshots/', final_snapshot: 'state/final-snapshot.json', checkpoint: 'state/checkpoint.json' },
+    files: { manifest: 'manifest.json', trajectory: 'trajectory.jsonl', report: 'report.json', report_md: 'report.md', screenshots: 'screenshots/', final_snapshot: 'state/final-snapshot.json', checkpoint: 'state/checkpoint.json', battle_report: 'battle-report.md', battle_notes: 'battle-notes.jsonl' },
   };
   fs.writeFileSync(file, JSON.stringify(m, null, 2) + '\n');
 }

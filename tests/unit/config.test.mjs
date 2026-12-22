@@ -87,7 +87,7 @@ test('milestones are versioned and use only known predicates', () => {
 
 test('objectives and versions', () => {
   assert.deepEqual(Object.keys(OBJECTIVES), ['clear', 'native_score']);
-  assert.equal(BENCH_VERSION, '0.2.0');
+  assert.equal(BENCH_VERSION, '0.2.1');
   assert.equal(PROTOCOL_VERSION, '1');
   assert.equal(RULES_VERSION, 'classic-24f-3bcfcc3/1');
   assert.ok(fs.existsSync(path.join(CONFIG_DIR, 'game-lock.json')));

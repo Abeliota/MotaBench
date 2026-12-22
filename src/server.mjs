@@ -194,7 +194,7 @@ export class ExamServer {
           schemas: { action_request: 'schemas/action-request.schema.json', error: 'schemas/error.schema.json', report: 'schemas/report.schema.json' },
           endpoints: {
             candidate: ['GET /v1/capabilities', 'GET /v1/observation', 'POST /v1/actions', 'GET /v1/status', 'POST /v1/tools/:name', 'POST /v1/code/runs', 'GET /v1/workspace/files', 'PUT /v1/workspace/files/*', 'POST /v1/usage', 'POST /v1/abort'],
-            admin: ['POST /v1/admin/runs', 'GET /v1/admin/runs', 'GET /v1/admin/runs/:id', 'POST /v1/admin/runs/:id/finish', 'POST /v1/admin/runs/:id/resume', 'POST /v1/admin/runs/:id/replay', 'GET /v1/admin/runs/:id/files/*', 'GET /v1/admin/diagnostics', 'POST /v1/admin/diagnostics/verify'],
+            admin: ['POST /v1/admin/runs', 'GET /v1/admin/runs', 'GET /v1/admin/runs/:id', 'POST /v1/admin/runs/:id/finish', 'POST /v1/admin/runs/:id/resume', 'POST /v1/admin/runs/:id/replay', 'POST /v1/admin/runs/:id/battle-notes', 'GET /v1/admin/runs/:id/files/*', 'GET /v1/admin/diagnostics', 'POST /v1/admin/diagnostics/verify'],
           },
         });
       }
@@ -251,6 +251,11 @@ export class ExamServer {
           if (sub === 'replay' && method === 'POST') {
             const result = await verifyReplay({ env: this.makeEnv(), run });
             return send(200, result);
+          }
+          // 战报（管理侧记录入口）：参试 Agent 通过 CLI `session note` 提交关键决策摘要；不占用考生的请求/输入预算
+          if (sub === 'battle-notes' && method === 'POST') {
+            const body = await readBody();
+            return send(200, await run.recordBattleNote(body));
           }
           if (sub.startsWith('files/')) {
             const rel = decodeURIComponent(sub.slice('files/'.length));

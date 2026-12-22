@@ -164,14 +164,14 @@ export function exportRunDir({ runsDir, runId, destDir }) {
   if (!fs.existsSync(src)) throw new Error(`run directory not found: ${src}`);
   fs.mkdirSync(destDir, { recursive: true });
   const files = [];
-  for (const f of ['manifest.json', 'report.json', 'report.md', 'trajectory.jsonl', 'state/final-snapshot.json']) {
+  for (const f of ['manifest.json', 'report.json', 'report.md', 'trajectory.jsonl', 'state/final-snapshot.json', 'battle-report.md', 'battle-notes.jsonl']) {
     const p = path.join(src, f);
     if (fs.existsSync(p)) { fs.mkdirSync(path.dirname(path.join(destDir, f)), { recursive: true }); fs.copyFileSync(p, path.join(destDir, f)); files.push(f); }
   }
   const shots = path.join(src, 'screenshots');
-  let screenshots = 0;
-  if (fs.existsSync(shots)) for (const f of fs.readdirSync(shots)) { fs.mkdirSync(path.join(destDir, 'screenshots'), { recursive: true }); fs.copyFileSync(path.join(shots, f), path.join(destDir, 'screenshots', f)); screenshots += 1; }
-  return { dir: destDir, files, screenshots };
+  let screenshots = 0; const screenshotFiles = [];
+  if (fs.existsSync(shots)) for (const f of fs.readdirSync(shots)) { fs.mkdirSync(path.join(destDir, 'screenshots'), { recursive: true }); fs.copyFileSync(path.join(shots, f), path.join(destDir, 'screenshots', f)); screenshots += 1; screenshotFiles.push(`screenshots/${f}`); }
+  return { dir: destDir, files, screenshots, screenshot_files: screenshotFiles };
 }
 
 export function tempDir(prefix) { return fs.mkdtempSync(path.join(os.tmpdir(), prefix)); }

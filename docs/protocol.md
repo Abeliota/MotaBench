@@ -1,6 +1,6 @@
 # 评测协议 v1（HTTP/JSON）
 
-- 协议版本：`1`（`GET /v1` 返回 `protocol_version`）；评测版本 `0.1.1`（v0.1.1 的变化：考生响应按模式统一裁剪、模拟器按局隔离与失败计费、断点恢复一致性、报告口径 `/2`；协议版本不变，字段只增不删，见第 11 节）
+- 协议版本：`1`（`GET /v1` 返回 `protocol_version`）；评测版本 `0.2.1`（v0.2.1 新增管理侧战报接口 `POST /v1/admin/runs/:id/battle-notes`，不改变考生协议、字段只增不删；战报说明见 [docs/battle-report.md](battle-report.md)）
 - Schema（JSON Schema 2020-12，机器可校验）：`schemas/action-request.schema.json`、`schemas/error.schema.json`、`schemas/report.schema.json`
 - 所有请求与响应均为 UTF-8 JSON（文件上传除外）；服务端最大请求体 2 MiB
 - 两种令牌完全分离：**控制方令牌**（创建/管理/导出/回放）与**考生令牌**（每局一个）。任一令牌不能用于另一类接口（401）
@@ -19,7 +19,8 @@
 | `POST /v1/admin/runs/:id/finish` | 控制 | 以 `infrastructure_error` / `external_interruption` / `agent_abort` 结束 |
 | `POST /v1/admin/runs/:id/resume` | 控制 | 恢复被中断的对局（同一 run_id、预算与日志） |
 | `POST /v1/admin/runs/:id/replay` | 控制 | 全新浏览器上下文回放验证 |
-| `GET /v1/admin/runs/:id/files/<path>` | 控制 | 读取对局文件（manifest/report/trajectory/截图/快照） |
+| `POST /v1/admin/runs/:id/battle-notes` | 控制 | 写战报关键节点（`phase=intent / result / correction`；核对 `state_version`、绑定输入编号 / 时间、按需截取本局真实页面截图；不消耗考生预算、不改游戏状态；详见 [docs/battle-report.md](battle-report.md)） |
+| `GET /v1/admin/runs/:id/files/<path>` | 控制 | 读取对局文件（manifest/report/trajectory/截图/快照/战报） |
 | `GET /v1/admin/diagnostics` | 控制 | 诊断题清单（**含 oracle 与参考解**） |
 | `POST /v1/admin/diagnostics/verify` | 控制 | 在真实引擎中交叉验证全部诊断题 |
 | `GET /v1/capabilities` | 考生 | 本局模式、能力、允许的动作类型、任务说明、剩余预算、`state_version` |
@@ -32,7 +33,7 @@
 | `POST /v1/usage` | 考生 | 自报模型调用 / token / 费用 |
 | `POST /v1/abort` | 考生 | 主动结束 |
 
-考生的每个请求（含 `capabilities`/`status`）都计入请求预算。
+考生的每个请求（含 `capabilities`/`status`）都计入请求预算；管理侧接口（含 `battle-notes`、`replay`、`finish`）不计入考生请求预算。
 
 ## 2. 创建对局（控制方）
 

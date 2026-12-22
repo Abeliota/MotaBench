@@ -12,6 +12,7 @@ import { writeManifest, writeReports } from '../report/report.mjs';
 import { publicActionResponse, publicObservationResponse, publicToolResponse } from '../protocol/public.mjs';
 import { SimManager } from '../tools/sim.mjs';
 import { dispatchInput } from './dispatch.mjs';
+import { BattleNoteError, normalizeNote, evaluateNote, parseNotesJsonl, notesJsonl, renderBattleReport, latestAvailableShot, BATTLE_NOTES_FILE, BATTLE_REPORT_FILE } from './battle.mjs';
 import { BENCH_VERSION, PROTOCOL_VERSION, RULES_VERSION } from '../lib/config.mjs';
 
 export class RequestError extends Error {
@@ -99,6 +100,12 @@ export class Run {
     await run.writeManifestFiles();
     // 创建时即写一个检查点：硬崩溃（断电、进程被杀）发生在第一个周期性检查点之前时，这一局仍然可以恢复
     await run.checkpoint();
+    // 战报：开局自动留一张真实截图并写出 battle-report.md（记录失败不影响对局创建）
+    try {
+      const shot = await run.captureBattleShotLocked({ purpose: 'battle_report', phase: 'start' });
+      run.appendBattleEvents([{ type: 'shot', purpose: 'start', ...shot }]);
+      run.renderBattleReportLocked();
+    } catch (e) { run.env.log?.('warn', `run ${run.id}: start battle screenshot failed`, e); }
     return run;
   }
 
@@ -666,6 +673,74 @@ export class Run {
 
   startedAtIso() { return this.wallClock.startedAt ? new Date(this.wallClock.startedAt).toISOString() : null; }
 
+  // ---------- 战报（battle-report.md）：参试 Agent 记录决策摘要，系统核对事实并保存真实截图 ----------
+  battleNotesPath() { return path.join(this.dir, BATTLE_NOTES_FILE); }
+  readBattleEvents() { try { return parseNotesJsonl(fs.readFileSync(this.battleNotesPath(), 'utf8')); } catch { return []; } }
+  appendBattleEvents(events) { if (events.length) fs.appendFileSync(this.battleNotesPath(), notesJsonl(events)); }
+  // 下一张战报截图的唯一文件名（扫描 screenshots/battle-NNNN.png 取最大编号 + 1，不覆盖既有图片）
+  nextBattleShotFile() {
+    let max = 0;
+    try { for (const f of fs.readdirSync(path.join(this.dir, 'screenshots'))) { const m = /^battle-(\d+)\.png$/.exec(f); if (m) max = Math.max(max, Number(m[1])); } } catch { /* ignore */ }
+    return `screenshots/battle-${String(max + 1).padStart(4, '0')}.png`;
+  }
+  // 持锁截图：只能在已持有本局执行队列（enqueue 内）或 finish() 内部调用，避免在队列内再次入队而自锁。
+  // 只读取当前 GamePage 的截图（与 visual 模式同一套截图能力），不按键、不移动角色、不切换楼层、不改任何游戏状态。
+  async captureBattleShotLocked({ purpose = 'battle_report', phase = null, noteId = null } = {}) {
+    const base = { t: new Date().toISOString(), state_version: this.stateVersion, input_index: this.inputIndex };
+    try {
+      if (!this.page) return { available: false, reason: 'no game page', ...base };
+      const png = await this.page.screenshot();
+      const rel = this.nextBattleShotFile();
+      fs.writeFileSync(path.join(this.dir, rel), Buffer.from(png, 'base64'));
+      const shot = { available: true, file: rel, ...base };
+      this.appendTrajectory({ type: 'screenshot', t: shot.t, i: shot.input_index, state_version: shot.state_version, file: rel, purpose, ...(phase ? { phase } : {}), ...(noteId ? { note_id: noteId } : {}) });
+      return shot;
+    } catch (e) {
+      return { available: false, reason: String((e && e.message) || e).slice(0, 200), ...base };
+    }
+  }
+  renderBattleReportLocked() {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(this.dir, 'manifest.json'), 'utf8'));
+      let report = null; try { report = JSON.parse(fs.readFileSync(path.join(this.dir, 'report.json'), 'utf8')); } catch { report = null; }
+      fs.writeFileSync(path.join(this.dir, BATTLE_REPORT_FILE), renderBattleReport({ manifest, events: this.readBattleEvents(), report }));
+    } catch (e) { this.env.log?.('warn', `run ${this.id}: battle report render failed`, e); }
+  }
+  // 外部入口（管理侧）：排入本局执行队列，与动作请求严格串行；校验通过后才截图与落盘
+  async recordBattleNote(body) { return this.enqueue(() => this.recordBattleNoteLocked(body)); }
+  async recordBattleNoteLocked(body) {
+    const now = new Date().toISOString();
+    const asRequest = (e) => (e instanceof BattleNoteError ? new RequestError(e.status, e.code, e.message, e.details) : e);
+    let note; try { note = normalizeNote(body); } catch (e) { throw asRequest(e); }
+    const events = this.readBattleEvents();
+    const ctx = { state_version: this.stateVersion, input_index: this.inputIndex, finished: this.state === 'finished' };
+    let verdict; try { verdict = evaluateNote(events, note, ctx); } catch (e) { throw asRequest(e); }
+    if (verdict.duplicate) {
+      return { ok: true, duplicate: true, note_id: note.note_id, phase: note.phase, state_version: this.stateVersion, input_index: this.inputIndex, recorded: verdict.existing, battle_report: BATTLE_REPORT_FILE, screenshot: verdict.existing.screenshot || null };
+    }
+    const event = { ...verdict.event, t: now };
+    if (verdict.needsScreenshot) {
+      if (this.state !== 'finished') {
+        const shot = await this.captureBattleShotLocked({ purpose: 'battle_report', phase: note.phase, noteId: note.note_id });
+        if (shot.available) event.screenshot = { ...shot, source: 'live' };
+        else {
+          // 截图失败：文本照常保存；返回 unavailable 并说明最近一张已存图片的实际位置
+          const latest = latestAvailableShot(events);
+          event.screenshot = { ...shot, ...(latest ? { latest_screenshot: { file: latest.file, input_index: latest.input_index, t: latest.t, state_version: latest.state_version } } : {}) };
+        }
+      } else {
+        // 对局已结束：页面已关闭，只能引用结束前保存的图片；状态版本不匹配时不贴图并说明最近一张图的位置
+        const cached = latestAvailableShot(events);
+        event.screenshot = (cached && cached.state_version === note.expected_state_version)
+          ? { available: true, file: cached.file, t: cached.t, state_version: cached.state_version, input_index: cached.input_index, source: 'cached_final', note: '对局已结束：引用结束前保存的图片' }
+          : { available: false, reason: 'run_finished: no previously saved image matches this state_version', latest_screenshot: cached ? { file: cached.file, input_index: cached.input_index, t: cached.t, state_version: cached.state_version } : null };
+      }
+    }
+    this.appendBattleEvents([event]);
+    this.renderBattleReportLocked();
+    return { ok: true, duplicate: false, note_id: note.note_id, phase: note.phase, state_version: this.stateVersion, input_index: this.inputIndex, recorded: event, battle_report: BATTLE_REPORT_FILE, screenshot: event.screenshot || null };
+  }
+
   async finalizeJudge() {
     // 胜利后引擎会显示结局文字，再调用 gameOver(ending)；由控制方推进文字以取得引擎计算的结局类型
     const judge = await this.page.judge();
@@ -730,6 +805,12 @@ export class Run {
     await this.writeManifestFiles();
     await writeReports(this, path.join(this.dir));
     this.appendTrajectory({ type: 'finish', t: this.finishedAt.toISOString(), i: this.inputIndex, termination: this.termination, outcome: { cleared: outcome.cleared, ending: outcome.ending, native_score: outcome.native_score } });
+    // 战报：终局图在关闭页面前保存，并把正式结果补进 battle-report.md（失败不影响对局结束）
+    try {
+      const shot = await this.captureBattleShotLocked({ purpose: 'battle_report', phase: 'final' });
+      this.appendBattleEvents([{ type: 'shot', purpose: 'final', ...shot }]);
+      this.renderBattleReportLocked();
+    } catch (e) { this.env.log?.('warn', `run ${this.id}: final battle screenshot failed`, e); }
     await this.closeSim();
     await this.page.close().catch(() => {});
     return this.termination;

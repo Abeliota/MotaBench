@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createZip, readZip } from '../../src/report/zip.mjs';
 import { buildCondition, buildExperiment, summarizeAttempt, renderSummaryMarkdown, writePackageFiles, zipPackage, canonicalJson } from '../../src/report/package.mjs';
 import { aggregatePackages, renderPackageAggregate, loadResultPackage } from '../../src/report/packages.mjs';
+import { PROJECT_ROOT } from '../../src/lib/gametree.mjs';
 import { tmpDir } from '../helpers/tmp.mjs';
 
 function manifest(over = {}) {
@@ -171,4 +172,52 @@ test('writePackageFiles produces summary.md/json, experiment.json and engineerin
   const z = zipPackage(outDir);
   assert.ok(fs.existsSync(z.zip));
   assert.ok(readZip(z.zip).has('summary.json'));
+});
+
+test('battle report package metadata: experiment declarations, attempt summary, summary.md link; old packages without battle report still load and aggregate', (t) => {
+  const dir = tmpDir(t, 'motabench-pkg-battle-');
+  const outDir = path.join(dir, 'pkg');
+  const battle = { present: true, notes_count: 2, screenshots_referenced: ['screenshots/battle-0001.png', 'screenshots/battle-0002.png'], screenshots_missing: [] };
+  const exp = buildExperiment({ manifest: manifest(), report: report(), experimentInput: { context: { prior_notes_used: false }, battle_report: { enabled: true, agent_reread_report: true, used_screenshots_for_decisions: false, notes: 'read own report once' } }, attemptClass: 'real_agent_attempt', battle });
+  assert.equal(exp.battle_report.enabled, true);
+  assert.equal(exp.battle_report.agent_reread_report, true);
+  assert.equal(exp.battle_report.used_screenshots_for_decisions, false);
+  assert.equal(exp.battle_report.prior_notes_used, false);
+  assert.equal(exp.battle_report.notes, 'read own report once');
+  assert.equal(exp.battle_report.package.present, true);
+  assert.equal(exp.battle_report.package.notes_count, 2);
+  // 未声明时如实写 unknown（不替 Agent 猜测）
+  const expUnknown = buildExperiment({ manifest: manifest(), report: report(), experimentInput: {} });
+  assert.equal(expUnknown.battle_report.enabled, 'unknown');
+  assert.equal(expUnknown.battle_report.agent_reread_report, 'unknown');
+  assert.equal(expUnknown.battle_report.used_screenshots_for_decisions, 'unknown');
+  assert.equal(expUnknown.battle_report.prior_notes_used, 'unknown');
+  assert.equal(expUnknown.battle_report.package, null);
+  const evidence = { report: 'attempts/run-test-1/report.json', battle_report: 'attempts/run-test-1/battle-report.md', battle_notes: 'attempts/run-test-1/battle-notes.jsonl', battle_screenshots: ['attempts/run-test-1/screenshots/battle-0001.png', 'attempts/run-test-1/screenshots/battle-0002.png'] };
+  const att = summarizeAttempt({ runId: 'run-test-1', manifest: manifest(), report: report(), replay: replayOk, evidence, attemptClass: 'real_agent_attempt', battle });
+  assert.equal(att.battle_report.present, true);
+  assert.equal(att.battle_report.notes_count, 2);
+  assert.deepEqual(att.battle_report.screenshots_referenced, ['screenshots/battle-0001.png', 'screenshots/battle-0002.png']);
+  assert.deepEqual(att.battle_report.screenshots_missing, []);
+  assert.equal(att.battle_report.report_path, 'attempts/run-test-1/battle-report.md');
+  const summary = writePackageFiles({ outDir, experiment: exp, attempts: [att], files: ['attempts/run-test-1/battle-report.md', 'attempts/run-test-1/screenshots/battle-0001.png', 'attempts/run-test-1/screenshots/battle-0002.png'] });
+  const md = fs.readFileSync(path.join(outDir, 'summary.md'), 'utf8');
+  assert.ok(md.includes('- 战报：[battle-report.md](attempts/run-test-1/battle-report.md)（关键节点 2 个；引用图片 2 张：`screenshots/battle-0001.png`、`screenshots/battle-0002.png`）'));
+  assert.ok(md.includes('battle_report'));
+  // 旧结果包（没有战报字段，如 examples/direct-attempt-v0.2）仍能加载和汇总
+  const oldPkg = path.join(PROJECT_ROOT, 'examples', 'direct-attempt-v0.2');
+  const old = loadResultPackage(oldPkg);
+  assert.equal(old.summary.schema, 'motabench.result-package/1');
+  assert.equal(old.summary.experiment.battle_report, undefined);
+  assert.equal(old.summary.attempts[0].battle_report, undefined);
+  const agg = aggregatePackages([oldPkg, path.join(PROJECT_ROOT, 'examples', 'direct-attempt-v0.2.zip')]);
+  assert.equal(agg.errors.length, 0); assert.equal(agg.groups.length, 1); assert.equal(agg.groups[0].attempts.length, 2);
+  assert.equal(agg.groups[0].attempts[0].battle_report, null);
+  assert.ok(renderPackageAggregate(agg).includes(old.summary.attempts[0].run_id));
+  // 旧包的 summary 重新渲染时如实说明没有战报附件（不伪造）
+  assert.ok(renderSummaryMarkdown(old.summary).includes('- 战报：无（本局未生成战报附件）'));
+  // 有战报缺失图片时如实列出
+  const missingAtt = summarizeAttempt({ runId: 'run-test-1', manifest: manifest(), report: report(), replay: replayOk, evidence, attemptClass: 'real_agent_attempt', battle: { present: true, notes_count: 1, screenshots_referenced: ['screenshots/battle-0009.png'], screenshots_missing: ['screenshots/battle-0009.png'] } });
+  const missingMd = renderSummaryMarkdown({ experiment: exp, attempts: [missingAtt], engineering: null, usage: {}, files: [] });
+  assert.ok(missingMd.includes('⚠ 缺失图片：`screenshots/battle-0009.png`'));
 });

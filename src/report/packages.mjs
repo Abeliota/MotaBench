@@ -46,7 +46,7 @@ export function aggregatePackages(inputs) {
         final_resources: a.game?.final_resources ?? null, atomic_inputs: a.game?.counts?.atomic_inputs ?? null, wall_time_sec: a.game?.wall_time_sec ?? null,
         replay_verified: a.integrity?.replay_verified ?? false, replay_consistent: a.integrity?.replay_consistent ?? null,
         unsettled_input: a.integrity?.unsettled_input ?? false, valid_scoring_terminal_state: a.integrity?.valid_scoring_terminal_state ?? null,
-        usage: a.usage ?? null, evidence: a.evidence || null,
+        usage: a.usage ?? null, battle_report: a.battle_report ?? null, evidence: a.evidence || null,
       });
     }
     groups.set(key, g);

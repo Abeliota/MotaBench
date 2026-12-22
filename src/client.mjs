@@ -93,6 +93,8 @@ export class MotaBenchClient {
   finishRun(id, reason, detail = null) { return this.request('POST', `/v1/admin/runs/${encodeURIComponent(id)}/finish`, { body: { reason, detail }, auth: 'admin' }); }
   resumeRun(id) { return this.request('POST', `/v1/admin/runs/${encodeURIComponent(id)}/resume`, { body: {}, auth: 'admin' }); }
   replayRun(id) { return this.request('POST', `/v1/admin/runs/${encodeURIComponent(id)}/replay`, { body: {}, auth: 'admin' }); }
+  // 战报笔记（管理侧）：phase=intent 记录事前决定；phase=result 补确认后的结果并采集截图；phase=correction 更正
+  battleNote(id, body) { return this.request('POST', `/v1/admin/runs/${encodeURIComponent(id)}/battle-notes`, { body, auth: 'admin' }); }
   getRunFileText(id, name) {
     return this.request('GET', `/v1/admin/runs/${encodeURIComponent(id)}/files/${name.split('/').map(encodeURIComponent).join('/')}`, { auth: 'admin', raw: true }).then((r) => (r.ok ? r.text() : Promise.reject(new MotaBenchError(r.status, null))));
   }
@@ -164,7 +166,7 @@ export class MotaBenchClient {
   // 把一局完整导出到本地目录（控制方）：manifest / report / trajectory / 终局快照 / 截图
   async exportRun(id, destDir) {
     fs.mkdirSync(destDir, { recursive: true });
-    const files = ['manifest.json', 'report.json', 'report.md', 'trajectory.jsonl', 'state/final-snapshot.json'];
+    const files = ['manifest.json', 'report.json', 'report.md', 'trajectory.jsonl', 'state/final-snapshot.json', 'battle-report.md', 'battle-notes.jsonl'];
     const out = [];
     for (const f of files) {
       try { const buf = await this.getRunFileBuffer(id, f); const p = path.join(destDir, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, buf); out.push(f); } catch (e) { if (e.status !== 404) throw e; }

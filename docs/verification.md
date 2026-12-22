@@ -1,4 +1,4 @@
-# 验证记录（v0.2.0）
+# 验证记录（v0.2.1）
 
 本文件只记录**实际执行过**的验证及其结果。没有执行的项目明确列为未验证，不以"应当可以"代替"已经验证"。v0.1.0、v0.1.1、v0.1.2 的历史记录单独列出，不与本轮重跑混在一起。
 
@@ -13,9 +13,36 @@
 | 游戏 | `arcxingye/MagicTower` @ `3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9`（102 个文件逐个 sha256 校验通过） |
 | 代码执行后端 | `node-permission`（Node 进程权限模型） |
 | Docker | CLI 已安装，**守护进程未运行**，因此 Docker 后端与容器参考均未执行 |
-| 执行日期 | 2026-12-21（v0.1.0 / v0.1.1 记录）与 2026-12-22（本地时间；v0.2.0：默认使用方式改为当前主对话直接测评与统一结果交付） |
+| 执行日期 | 2026-12-21（v0.1.0 / v0.1.1 记录）与 2026-12-22（本地时间；v0.2.0：默认使用方式改为当前主对话直接测评与统一结果交付；v0.2.1：战报） |
 
 ## 2. 结论概览
+
+### 2.0.1 v0.2.1（战报：`battle-report.md` + 真实截图 + 结果包附件）
+
+v0.2.1 在现有主对话自助流程上增加战报：Agent 在游玩过程中记录关键决策摘要，评测器核对事实并从本局真实游戏页面自动保存截图，战报随导出与结果包交付。**不改变**游戏规则、预算、里程碑、正式评分、回放核对与考生协议（只增加管理侧接口 `POST /v1/admin/runs/:id/battle-notes` 与 CLI `session note`）；战报只是证据附件。
+
+| 改动 | 内容 | 验证（本轮实际执行） |
+| --- | --- | --- |
+| 战报核心与 Run 集成 | `src/core/battle.mjs`（笔记校验、重复/冲突/状态不匹配判断、Markdown 渲染、附件检查）+ `Run`：创建时自动保存开局截图并写出 `battle-report.md`；每写一个节点重新排版落盘；`finish()` 在关闭页面前自动保存终局截图并把正式结果（来自 `report.json`）补进战报；截图文件名 `screenshots/battle-NNNN.png` 唯一递增；`manifest.files` 增加战报与事件日志 | `tests/unit/battle.test.mjs` 6 项：字段校验与长度上限；intent → result → correction 生命周期、重复安全、冲突不改写原决定、`stale_state` 不记录不截图、结束后不能新开 intent；JSONL 解析与最近已存图片；渲染（unknown 不猜、开局截图、待确认、更正、【事后复盘】、前后对比两张图、unavailable + 最近图片、从此处开始记录、终局段来自 `report.json`）；`inspectBattleReport` 与旧目录兼容 |
+| 记录接口与 CLI | `POST /v1/admin/runs/:id/battle-notes`（管理侧）+ `motabench session note --file <JSON>`：自动读取本地会话、不复制令牌；记录排入该局执行队列；校验 `expected_state_version`；错误码 `invalid_note` / `stale_state` / `note_conflict` / `note_not_found` / `run_finished`；网络失败自动重试 3 次后返回 `outcome_unknown` | `tests/e2e/battle-report.test.mjs` 3 项（真实浏览器）：structured 全生命周期（stale 不记录不截图、重复不新增条目与截图、冲突不改写、修正保留原决定、页面故障 unavailable + 最近图片位置、结束后新 intent 被拒、结束后补 result 引用 `cached_final`、不匹配 `stale_state`）；终局截图失败仍正常结束并返回 unavailable + 最近图片；visual 模式响应无 HP/坐标/地图/怪物/base64，且不增加考生请求/原子输入/工具调用；`tests/e2e/session.test.mjs` 通过真实 CLI 子进程走 `session note --file`（intent、重复、`stale_state` 退出码 1、结束后补 result 引用缓存图、导出、结果包） |
+| 不占用考生预算、不改游戏状态 | 记录与截图不调用考生 `observation` / `status`；不增加 `requests` / `atomic_inputs` / `tool_calls` / `invalid_requests`；不改 `state_version` / `input_index`；墙钟自然流逝（不暂停、不延长） | 同上 e2e：记录前后 `remaining_budget` 四项计数与 `state_version` 逐项相等；等待 1.2 秒后 `wall_time_sec.used` 至少 +1 且计数不变；structured 观测字段在记录前后完全一致且不带截图；visual 模式 `cl.status()` 状态版本不变 |
+| 截图行为 | 只读当前 `GamePage` 视口截图（游戏画面 + 状态栏），等待提示层稳定，不按键/不移动/不切层/不改状态；轨迹追加 `type: "screenshot", purpose: "battle_report"` 条目；结束后不重开页面、只引用已存图片 | 同上 e2e：PNG 文件头与真实文件、`battle-0001/0002/0003` 递增、轨迹条目 `purpose/phase/note_id/state_version/i`；页面故障与终局截图失败时 `available: false` + 原因 + `latest_screenshot`，不写图片、不谎报成功；导出后回放仍一致（20/20 步、终局哈希匹配） |
+| 导出与结果包 | `client.exportRun` / `session export` / `session package` 都包含 `battle-report.md`、`battle-notes.jsonl` 与全部 `screenshots/*`；结果包 `attempts/<run_id>/battle-report.md` + 同目录 `screenshots/`，Markdown 相对链接在目录与 `.zip` 内有效；`summary.md` 提供战报链接、关键节点数与每张引用图片；`summary.json` 的 `attempt.battle_report` 与 `evidence`（`battle_report` / `battle_notes` / `battle_screenshots`）与 `files` 清单如实列出附件；`experiment.json` 增加 `battle_report` 声明（未声明写 `unknown`）；旧结果包仍可加载与汇总 | `tests/unit/package.test.mjs` 7 项：战报声明与摘要渲染、缺失图片标记；`examples/direct-attempt-v0.2`（目录与 `.zip`，无战报字段）加载与汇总成功、`battle_report: null`、重新渲染写明「战报：无」；`tests/e2e/session.test.mjs` 校验结果包与 zip 内战报、事件日志、两张截图、相对链接逐张可解析、`summary.md` 链接、`summary.files`、无绝对路径；工程演示包实际解压核对（见下） |
+| 文档 | [AGENT_START.md](../AGENT_START.md) 新增第 5 节（流程、节奏、JSON 示例、错误处理、声明）；[README.md](../README.md) 更新版本/默认用法/组件/限制；CLI 帮助增加 `session note`；新增 [docs/battle-report.md](battle-report.md)；[docs/protocol.md](protocol.md) 与 [docs/agent-onboarding.md](agent-onboarding.md) 补充接口说明 | 文档里的命令与 JSON 示例在 `tests/e2e/session.test.mjs` 与工程演示中实际执行；`tests/unit/gametree.test.mjs` 文档哈希检查通过 |
+
+**工程测试（本轮在最终代码上实际执行）**
+
+| 领域 | 结果 |
+| --- | --- |
+| 单元测试 `npm test` | **105 / 105**（新增 battle 6 项、package 旧包兼容与战报声明 1 项） |
+| 端到端 `npm run test:e2e` | **67 / 67**（约 9.1 分钟；新增战报 3 项、会话 e2e 扩充） |
+| 自检 / 完整自检 | **30 / 30**（59 秒）、**55 / 55**（240 秒） |
+| CLI 全流程 `npm run test:cli` | **43 / 43**（约 3 分钟） |
+| `doctor`（`--mode structured`）/ `npm run audit` | 8 项通过 + 1 条平台提示；审计 8 equivalent、1 known、0 undocumented（`status: pass`） |
+
+**工程演示（`attempt_class: engineering_check`，固定脚本动作；不是真实模型游戏成绩）**
+
+工程演示对局 `run-20261222100217-c500b2cb`（`engineering_check`，固定脚本动作：18 次开场确认 + 2 次上移；**不是**真实模型游戏成绩）已通过真实 CLI 完成：`session note --file` 记录 3 个关键节点（含 1 条更正）、4 张真实游戏页面截图（开局 / 两次结果 / 终局，均为 PNG；已实际查看确认是游戏画面 + 状态栏）、结束后补 `result` 引用 `cached_final` 终局图、`session replay` 20 / 20 步一致且终局哈希匹配、`session export` 含战报 / 事件日志 / 4 张截图；示例结果包（目录与 `.zip`）及解压核对记录随下一条提交加入 [examples/battle-report-demo/](../examples/battle-report-demo/)。
 
 ### 2.0 v0.2.0（默认使用方式：当前主对话直接测评与统一结果交付）
 

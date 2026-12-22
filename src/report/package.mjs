@@ -42,11 +42,12 @@ export function buildCondition(manifest) {
 }
 
 // experiment.json：测试条件 + Agent／上下文声明（sidecar 形式，不改写 report/2）
-export function buildExperiment({ manifest, report, experimentInput = {}, attemptClass = 'real_agent_attempt', repoInfo = null }) {
+export function buildExperiment({ manifest, report, experimentInput = {}, attemptClass = 'real_agent_attempt', repoInfo = null, battle = null }) {
   const cls = attemptClass || experimentInput.attempt_class || 'real_agent_attempt';
   if (!ATTEMPT_CLASSES.includes(cls)) throw new Error(`attempt_class must be one of ${ATTEMPT_CLASSES.join(' | ')}`);
   const ctx = experimentInput.context || {};
   const interaction = experimentInput.interaction || {};
+  const battleInput = (experimentInput.battle_report && typeof experimentInput.battle_report === 'object') ? experimentInput.battle_report : (interaction.battle_report && typeof interaction.battle_report === 'object' ? interaction.battle_report : {});
   const condition = buildCondition(manifest);
   const id = manifest.identity || {};
   return {
@@ -85,6 +86,16 @@ export function buildExperiment({ manifest, report, experimentInput = {}, attemp
       action_batching: interaction.action_batching ?? 'unknown', feedback: interaction.feedback ?? 'unknown', context_management: interaction.context_management ?? null,
       prompt_or_instructions: interaction.prompt_or_instructions ?? null,
     },
+    // 战报声明（sidecar）：是否启用战报、Agent 是否回读战报、是否实际用截图做决策、是否使用旧笔记；
+    // 未声明时如实写 unknown，不替 Agent 猜测。package 段由打包时从战报文件实际检查得到。
+    battle_report: {
+      enabled: battleInput.enabled ?? (battle ? battle.present === true : 'unknown'),
+      agent_reread_report: battleInput.agent_reread_report ?? 'unknown',
+      used_screenshots_for_decisions: battleInput.used_screenshots_for_decisions ?? 'unknown',
+      prior_notes_used: ctx.prior_notes_used ?? battleInput.prior_notes_used ?? 'unknown',
+      notes: battleInput.notes ?? null,
+      package: battle ? { present: battle.present === true, notes_count: battle.notes_count ?? null, screenshots_referenced: battle.screenshots_referenced ?? [], screenshots_missing: battle.screenshots_missing ?? [] } : null,
+    },
     usage_source: experimentInput.usage_source || 'unavailable unless self-reported (POST /v1/usage)',
     host_statistics: experimentInput.host_statistics ?? null,
     notes: experimentInput.notes ?? null,
@@ -92,7 +103,7 @@ export function buildExperiment({ manifest, report, experimentInput = {}, attemp
 }
 
 // 一次尝试的摘要（从 report/2 中抽取，不改变报告本身）
-export function summarizeAttempt({ runId, manifest, report, replay, evidence, attemptClass }) {
+export function summarizeAttempt({ runId, manifest, report, replay, evidence, attemptClass, battle = null }) {
   const o = report.outcome || {};
   const c = report.counts || {};
   const f = (report.resources && report.resources.final) || o.final_stats || null;
@@ -125,6 +136,14 @@ export function summarizeAttempt({ runId, manifest, report, replay, evidence, at
       fault_site_note: o.unsettled_input ? (o.fault_site_note || 'fault-site state is not a valid scoring terminal state') : null,
     },
     usage: report.costs ?? null,
+    battle_report: battle ? {
+      present: battle.present === true,
+      notes_count: battle.notes_count ?? null,
+      screenshots_referenced: battle.screenshots_referenced ?? [],
+      screenshots_missing: battle.screenshots_missing ?? [],
+      report_path: evidence?.battle_report ?? null,
+      notes_path: evidence?.battle_notes ?? null,
+    } : null,
     evidence: evidence || null,
   };
 }
@@ -147,7 +166,14 @@ export function renderSummaryMarkdown(summary) {
     if (g.final_resources) L.push(`- 有效终局资源（${g.final_stats_source}）：HP ${g.final_resources.hp}　攻击 ${g.final_resources.atk}　防御 ${g.final_resources.def}　等级 ${g.final_resources.lv}　金币 ${g.final_resources.money}　经验 ${g.final_resources.experience}`);
     L.push(`- 计数：原子输入 ${g.counts.atomic_inputs}　请求 ${g.counts.requests}　无效请求 ${g.counts.invalid_requests}　战斗 ${g.counts.battles}　墙钟 ${g.wall_time_sec}s`);
     L.push(`- 完整性：逐步与终局回放${it.replay_verified ? '一致' : '未通过/未执行'}（${it.replay_steps_compared ?? 'N/A'} 步，终局哈希匹配：${it.replay_final_state_hash_match ?? 'N/A'}）　未结算输入：${it.unsettled_input ? '是（评测器故障，故障现场不是有效评分终局）' : '否'}　有效评分终局：${it.valid_scoring_terminal_state ? '是' : '否'}`);
-    L.push(`- 证据：${Object.entries(a.evidence || {}).map(([k, v]) => `${k}=\`${v}\``).join('　')}`, '');
+    const br = a.battle_report;
+    if (br && br.present) {
+      const missing = br.screenshots_missing && br.screenshots_missing.length ? `；⚠ 缺失图片：${br.screenshots_missing.map((x) => `\`${x}\``).join('、')}` : '';
+      L.push(`- 战报：[battle-report.md](${br.report_path || `attempts/${a.run_id}/battle-report.md`})（关键节点 ${br.notes_count ?? 'N/A'} 个；引用图片 ${br.screenshots_referenced?.length ?? 0} 张：${(br.screenshots_referenced || []).map((x) => `\`${x}\``).join('、') || '无'}${missing}）`);
+    } else {
+      L.push('- 战报：无（本局未生成战报附件）');
+    }
+    L.push(`- 证据：${Object.entries(a.evidence || {}).map(([k, v]) => `${k}=\`${Array.isArray(v) ? v.join(', ') : v}\``).join('　')}`, '');
   }
   L.push('## 上下文声明', '');
   const c = exp.context_declarations;

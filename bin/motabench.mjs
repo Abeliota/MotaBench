@@ -37,6 +37,9 @@ const USAGE = `MotaBench CLI（v${version()}）
   motabench instructions  公共考生说明
   motabench abort [--reason R] [--claim C]    主动结束对局
   motabench session show                          当前会话摘要（不含令牌）与实时状态
+  motabench session note --file <JSON>            写战报关键节点（管理侧记录；不消耗考生请求/预算/工具调用）：
+                                                  phase=intent 记录事前判断；phase=result（同一 note_id）补确认后的结果并采集本局截图；
+                                                  phase=correction（同一 note_id）追加更正说明。详见 AGENT_START.md「战报」
   motabench session finish <reason> [--detail D]  由控制方结束对局（infrastructure_error|external_interruption）
   motabench session export [--out DIR]            导出本局材料（默认 exports/<run_id>）
   motabench session replay                        回放核对（服务端回放；不可用时退回离线回放）
@@ -64,7 +67,7 @@ const USAGE = `MotaBench CLI（v${version()}）
 `;
 
 function version() {
-  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '0.2.0'; }
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '0.2.1'; }
 }
 
 function parseArgs(argv) {
@@ -321,6 +324,28 @@ async function runSession(sub, args, positional) {
     compact({ session: sessionMod.sessionSummary(sess), server: sess.server || null, live: live ? { state: live.state, state_version: live.state_version, input_index: live.input_index, remaining_budget: live.remaining_budget, termination: live.termination || null, result: live.result || null } : null, live_error: liveError });
     return;
   }
+  if (sub === 'note') {
+    if (!args.file) fail('--file <JSON> is required for "session note" (see AGENT_START.md)');
+    const body = parseJson(fs.readFileSync(path.resolve(args.file), 'utf8'), '--file');
+    const admin = new MotaBenchClient({ baseUrl: sess.base_url, adminToken: sess.admin_token });
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const r = await admin.battleNote(sess.run_id, body);
+        if (!sess.pending && Number.isInteger(r.state_version)) { sess.state_version = r.state_version; sessionMod.writeSession(file, sess); }
+        compact(r);
+        return;
+      } catch (e) {
+        if (e && e.status === 0 && e.code === 'network_error') { lastErr = e; await new Promise((ok) => setTimeout(ok, 400)); continue; }
+        compact({ ok: false, error: sessionMod.serializeError(e) });
+        process.exitCode = 1;
+        return;
+      }
+    }
+    compact({ ok: false, error: { ...sessionMod.serializeError(lastErr), outcome_unknown: true, note: '网络不可达：结果未知；重新运行同一命令是安全的（同一 note_id+phase 的重复提交不会产生重复条目）' } });
+    process.exitCode = 1;
+    return;
+  }
   if (sub === 'finish') {
     if (!positional[0]) fail('reason required: infrastructure_error | external_interruption');
     const admin = new MotaBenchClient({ baseUrl: sess.base_url, adminToken: sess.admin_token });
@@ -359,20 +384,27 @@ async function runSession(sub, args, positional) {
     const attemptDir = path.join(outDir, 'attempts', sess.run_id);
     const exported = sessionMod.exportRunDir({ runsDir: sess.runs_dir, runId: sess.run_id, destDir: attemptDir });
     fs.writeFileSync(path.join(attemptDir, 'replay.json'), JSON.stringify({ method: replayMethod, ...replay }, null, 2));
-    // 3) 写声明与汇总文件，再打 zip
+    // 3) 战报附件检查：如实列出引用的图片与缺失项（旧对局没有战报时 present=false）
+    const { inspectBattleReport } = await load('src', 'core', 'battle.mjs');
+    const battle = inspectBattleReport(attemptDir);
+    // 4) 写声明与汇总文件，再打 zip
     const { buildExperiment, summarizeAttempt, writePackageFiles, zipPackage } = await load('src', 'report', 'package.mjs');
     const manifest = JSON.parse(fs.readFileSync(path.join(attemptDir, 'manifest.json'), 'utf8'));
     const report = JSON.parse(fs.readFileSync(path.join(attemptDir, 'report.json'), 'utf8'));
-    const experiment = buildExperiment({ manifest, report, experimentInput, attemptClass, repoInfo: gitRepoInfo() });
+    const experiment = buildExperiment({ manifest, report, experimentInput, attemptClass, repoInfo: gitRepoInfo(), battle });
     const evidence = { manifest: `attempts/${sess.run_id}/manifest.json`, report: `attempts/${sess.run_id}/report.json`, report_md: `attempts/${sess.run_id}/report.md`, trajectory: `attempts/${sess.run_id}/trajectory.jsonl`, final_snapshot: `attempts/${sess.run_id}/state/final-snapshot.json`, replay: `attempts/${sess.run_id}/replay.json`, screenshots: exported.screenshots ? `attempts/${sess.run_id}/screenshots/` : null };
-    const attempt = summarizeAttempt({ runId: sess.run_id, manifest, report, replay, evidence, attemptClass });
-    const files = ['experiment.json', 'engineering-results.json', 'summary.md', 'summary.json', ...exported.files.map((f) => `attempts/${sess.run_id}/${f}`), `attempts/${sess.run_id}/replay.json`];
+    if (battle.present) evidence.battle_report = `attempts/${sess.run_id}/battle-report.md`;
+    if (exported.files.includes('battle-notes.jsonl')) evidence.battle_notes = `attempts/${sess.run_id}/battle-notes.jsonl`;
+    if (battle.screenshots_referenced.length) evidence.battle_screenshots = battle.screenshots_referenced.map((f) => `attempts/${sess.run_id}/${f}`);
+    if (battle.screenshots_missing.length) evidence.battle_screenshots_missing = battle.screenshots_missing.map((f) => `attempts/${sess.run_id}/${f}`);
+    const attempt = summarizeAttempt({ runId: sess.run_id, manifest, report, replay, evidence, attemptClass, battle });
+    const files = ['experiment.json', 'engineering-results.json', 'summary.md', 'summary.json', ...exported.files.map((f) => `attempts/${sess.run_id}/${f}`), ...exported.screenshot_files.map((f) => `attempts/${sess.run_id}/${f}`), `attempts/${sess.run_id}/replay.json`];
     const summary = writePackageFiles({ outDir, experiment, attempts: [attempt], engineering: engineeringInput, files });
     const z = zipPackage(outDir);
-    compact({ out_dir: outDir, zip: z.zip, files: summary.files.length, run_id: sess.run_id, attempt_class: attemptClass, replay: { method: replayMethod, consistent: replay.consistent ?? null, steps_compared: replay.steps_compared ?? null, final_state_hash_match: replay.final_state_hash_match ?? null }, valid_scoring_terminal_state: attempt.integrity.valid_scoring_terminal_state, termination: attempt.game.termination_reason });
+    compact({ out_dir: outDir, zip: z.zip, files: summary.files.length, run_id: sess.run_id, attempt_class: attemptClass, replay: { method: replayMethod, consistent: replay.consistent ?? null, steps_compared: replay.steps_compared ?? null, final_state_hash_match: replay.final_state_hash_match ?? null }, valid_scoring_terminal_state: attempt.integrity.valid_scoring_terminal_state, termination: attempt.game.termination_reason, battle_report: battle.present ? { present: true, notes_count: battle.notes_count, screenshots_referenced: battle.screenshots_referenced.length, screenshots_missing: battle.screenshots_missing.length } : { present: false } });
     return;
   }
-  fail(`unknown session subcommand "${sub}" (start | show | finish | export | replay | package)`);
+  fail(`unknown session subcommand "${sub}" (start | show | note | finish | export | replay | package)`);
 }
 
 // ---------- main ----------
