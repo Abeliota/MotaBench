@@ -1,5 +1,7 @@
 # 第二次独立预实验的交接步骤（v0.2 independent-pilot-r2）
 
+> **旧方案 / 可选用法（自 v0.2.0 起）**：本文件描述的"把候选目录作为独立新项目打开、由用户另开新会话启动考生"的流程已**不再是默认使用方式**。v0.2.0 起，默认由当前主对话里的 Agent 通过仓库内的自助会话直接参试（见 [AGENT_START.md](../AGENT_START.md)）。本文件与 [冻结计划](independent-pilot-r2-plan.md) 保留为历史材料的可选用法；**r2 这一局没有执行过**，不要把它写成已完成的实验。
+
 本文件是给控制方（用户）的**可直接执行的交接步骤**：把候选目录作为独立项目打开、在新会话里启动第二局独立考生预实验，并在结束后导出与回放。本轮的候选包、服务与命令已经准备好并实测（第 2 节）；**正式预实验局尚未创建**——计时对局只在执行第 3 节的 `prepare` 时创建，避免在等待人工开新会话期间空耗墙钟。
 
 - 评测器代码：提交 `d17c41eff1233965f0b5668592aa6a7b0b157b98`（v0.1.2）。本文件与冻结计划 `docs/independent-pilot-r2-plan.md`（sha256 `19ea83299c0adf6979ea5ed8f9653c7d4dfdf0aa0963aee232b9ce41b13b935a`）在同一个只增加文档的提交里；评测器代码与测试与上述提交相同。
@@ -21,7 +23,7 @@
 node <控制目录>\start-r2.mjs check
 ```
 
-脚本创建一局 label=`connectivity-check-r2` 的检查局（不占用预实验名额），把候选包复制到临时目录，以考生完全相同的方式（cmd.exe 里的 `run.cmd`）执行 `instructions`、`capabilities`、`observe`（默认完整紧凑）、`observe --summary`、`observe --pretty`、`act --actions action.json`、`act ... --out reply.json`、`slice`、`status`，然后以 `external_interruption` 结束检查局并删除临时目录。预期每个 step 的 `exit` 都是 0。本轮准备时已实测通过（见 [verification.md](verification.md) 第 2.0 节）。
+脚本创建一局 label=`connectivity-check-r2` 的检查局（不占用预实验名额），把候选包复制到临时目录，以考生完全相同的方式（cmd.exe 里的 `run.cmd`）执行 `instructions`、`capabilities`、`observe`（默认完整紧凑）、`observe --summary`、`observe --pretty`、`act --actions action.json`、`act ... --out reply.json`、`slice`、`status`，然后以 `external_interruption` 结束检查局并删除临时目录。预期每个 step 的 `exit` 都是 0。本轮准备时已实测通过（见 [verification.md](verification.md) 第 2.1 节）。
 
 ## 3. 启动正式预实验局（本轮只启动一局）
 

@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -16,39 +17,54 @@ const load = (...p) => import(pathToFileURL(path.join(ROOT, ...p)).href);
 
 const USAGE = `MotaBench CLI（v${version()}）
 
-环境变量：MOTABENCH_URL（默认 http://127.0.0.1:8787）、MOTABENCH_ADMIN_TOKEN、MOTABENCH_CANDIDATE_TOKEN
+默认用法（当前 Agent 在自己的主对话里直接参试；详见 AGENT_START.md）：
+  motabench session start --mode structured|visual|tool|code [--objective clear|native_score] [--budget-profile pilot-v1]
+                          [--case-id DG_xxx] [--model M] [--agent A] [--agent-version V] [--tools-and-memory T]
+                          [--developer-agent] [--exposed-to-source] [--label L] [--dev] [--port 8787] [--runs-dir runs]
+                          自动启动/复用本机评测服务，创建对局，并把会话（地址、令牌、state_version、未完成的请求）写入
+                          .motabench/session.json（已被 git 忽略）。之后的 observe / act / status / tool / abort 自动读取它，
+                          不需要在每条命令前设置环境变量，也不需要手工复制令牌。
+  motabench observe [--view-floor F] [--save-png FILE] [--no-screenshot] [--summary | --pretty] [--out FILE]
+                          默认输出完整公共 JSON（单行无缩进）；--pretty 只排版；--summary 是摘要（不含地图/对话/选项）；
+                          --out FILE 把完整 JSON 写入文件（屏幕上只打印保存位置与字节数）
+  motabench act (--action JSON | --actions FILE.json) [--request-id ID] [--state-version N] [--summary | --pretty] [--out FILE]
+                          提交一个（或一组）动作，默认输出完整响应 JSON。发送前先把请求写入会话的请求日志：
+                          网络失败时用同一 request_id 重试（不会被重复执行）；结果仍然未知时退出码 2 并保留日志，
+                          再次运行同一命令即可取回首次结果；明确的错误退出码 1。
+  motabench status        对局状态与剩余预算（完整 JSON）
+  motabench tool --name damage|simulate|release_branch --args JSON     （仅 tool / code 模式）
+  motabench usage --report JSON                                        （自报用量，可选）
+  motabench instructions  公共考生说明
+  motabench abort [--reason R] [--claim C]    主动结束对局
+  motabench session show                          当前会话摘要（不含令牌）与实时状态
+  motabench session finish <reason> [--detail D]  由控制方结束对局（infrastructure_error|external_interruption）
+  motabench session export [--out DIR]            导出本局材料（默认 exports/<run_id>）
+  motabench session replay                        回放核对（服务端回放；不可用时退回离线回放）
+  motabench session package --out DIR [--experiment FILE] [--engineering FILE] [--attempt-class real_agent_attempt|engineering_check|fixture_reference]
+                                                 生成统一结果包（summary.md / summary.json / experiment.json /
+                                                 engineering-results.json / attempts/<run_id>/ + 同名 .zip）
+  motabench aggregate-packages <结果包目录或.zip>... [--out FILE.md] [--json FILE]
+                                                 汇总多个 Agent 的结果包（按可比条件指纹分组，列出全部尝试）
 
-评测方（控制方）：
-  motabench doctor [--json]                         本机环境自检（Node、游戏资源哈希、浏览器、schema、代码执行隔离）
+评测方（控制方）与工程工具：
+  motabench doctor [--mode visual|structured|tool|code] [--json]   本机环境自检；--mode 只把该模式实际需要的能力作为门槛（只有 code 要求代码执行后端）
   motabench selftest [--full] [--keep] [--json]     无模型闭环自检（四种模式 + 协议语义 + 诊断题 + 回放）；--full 额外做全部诊断题与 oracle 引擎交叉验证
   motabench serve [--host H] [--port P] [--runs-dir DIR] [--code-backend node-permission|docker|plain]
                                                     启动评测服务（管理令牌：环境变量 MOTABENCH_ADMIN_TOKEN，否则写入 <runs-dir>/.admin-token）
                                                     plain = 无隔离的普通子进程（trusted_local，仅限本机受信任实验）；docker 后端在本版本未经实机验证
-  motabench runs create --mode visual|structured|tool|code [--objective clear|native_score] [--budget-profile pilot-v1]
-                         [--case-id DG_xxx] [--model M] [--agent A] [--agent-version V] [--tools-and-memory T]
-                         [--developer-agent] [--exposed-to-source] [--label L] [--dev] [--json]
-                         --developer-agent / --exposed-to-source 是"开发条件"声明（开发者 Agent 参加考试 / 考前接触过游戏源码或参考解），
-                         写入 manifest 并在聚合时与正式条件分组
-  motabench runs list|show <id>|finish <id> --reason infrastructure_error|external_interruption|agent_abort [--detail D]|resume <id>
-  motabench runs export <id> --out DIR              导出 manifest / report / trajectory / 终局快照 / 截图
-  motabench replay <id>                             服务端回放验证（全新浏览器上下文重放原子输入）
-  motabench replay --offline <run-dir>              离线回放验证一份已导出的对局
-  motabench diagnostics list [--json]               诊断题清单（含 oracle 与参考解，仅评测方）
-  motabench diagnostics verify [--out FILE]         在真实引擎中交叉验证全部诊断题（本机运行，无需服务）
+  motabench runs create --mode M [--objective O] [--budget-profile P] [--case-id DG_xxx] [--model M] [--agent A] [--agent-version V]
+                         [--tools-and-memory T] [--developer-agent] [--exposed-to-source] [--label L] [--dev] [--json]
+  motabench runs list | show <id> | finish <id> --reason R [--detail D] | resume <id> | export <id> --out DIR
+  motabench replay <id> | replay --offline <run-dir>     服务端回放验证 / 离线回放验证
+  motabench diagnostics list [--json] | show <case_id> | verify [--out FILE]
   motabench aggregate <runs-dir|report.json|list.txt>... [--out FILE.md] [--json FILE]
-  motabench schema action-request|error|report      打印 JSON Schema
+  motabench schema action-request|error|report
 
-考生（候选 Agent）：
-  motabench instructions                            打印考生说明
-  motabench observe [--view-floor F] [--save-png FILE] [--no-screenshot] [--json]
-  motabench act (--action JSON | --actions FILE.json) [--stop-on-error]   FILE 为动作数组；每个动作打印观测摘要
-  motabench status
-  motabench tool --name damage|simulate|release_branch [--args JSON]
-  motabench abort [--reason R] [--claim C]
+环境变量（可选；存在 .motabench/session.json 时不需要）：MOTABENCH_URL、MOTABENCH_ADMIN_TOKEN、MOTABENCH_CANDIDATE_TOKEN。
 `;
 
 function version() {
-  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '0.1.2'; }
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '0.2.0'; }
 }
 
 function parseArgs(argv) {
@@ -85,13 +101,35 @@ function shortObservation(obs) {
   };
 }
 
+const compact = (v) => out(JSON.stringify(v));
+const prettyOrCompact = (v, args) => { if (args.pretty || args.json) out(JSON.stringify(v, null, 2)); else compact(v); };
+function readLocalSession() {
+  try { return JSON.parse(fs.readFileSync(sessionFilePath(), 'utf8')); } catch { return null; }
+}
+function sessionFilePath() {
+  return process.env.MOTABENCH_SESSION_FILE ? path.resolve(process.env.MOTABENCH_SESSION_FILE) : path.join(ROOT, '.motabench', 'session.json');
+}
+const writePointer = (file, json, kind) => { fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true }); fs.writeFileSync(path.resolve(file), json); compact({ saved_to: path.resolve(file), bytes: Buffer.byteLength(json), kind }); };
+
 async function makeClient(args, { needAdmin = false, needCandidate = false } = {}) {
   const { MotaBenchClient } = await load('src', 'client.mjs');
-  const baseUrl = args.url || process.env.MOTABENCH_URL || `http://127.0.0.1:${DEFAULT_PORT}`;
-  const c = new MotaBenchClient({ baseUrl, adminToken: process.env.MOTABENCH_ADMIN_TOKEN || null, candidateToken: args.token || process.env.MOTABENCH_CANDIDATE_TOKEN || null });
-  if (needAdmin && !c.hasAdmin) fail('admin token required (set MOTABENCH_ADMIN_TOKEN)');
-  if (needCandidate && !c.hasCandidate) fail('candidate token required (set MOTABENCH_CANDIDATE_TOKEN or pass --token)');
+  const sess = readLocalSession();
+  const sessApplies = !!(sess && (!args.url || args.url === sess.base_url));
+  const baseUrl = args.url || process.env.MOTABENCH_URL || (sess ? sess.base_url : `http://127.0.0.1:${DEFAULT_PORT}`);
+  const adminToken = process.env.MOTABENCH_ADMIN_TOKEN || (sessApplies ? sess.admin_token : null) || null;
+  const candidateToken = args.token || process.env.MOTABENCH_CANDIDATE_TOKEN || (sessApplies ? sess.candidate_token : null) || null;
+  const c = new MotaBenchClient({ baseUrl, adminToken, candidateToken });
+  if (sessApplies && candidateToken === sess.candidate_token) c.runId = sess.run_id;
+  if (needAdmin && !c.hasAdmin) fail('admin token required (set MOTABENCH_ADMIN_TOKEN, or start a local session with "motabench session start")');
+  if (needCandidate && !c.hasCandidate) fail('candidate token required (set MOTABENCH_CANDIDATE_TOKEN, pass --token, or start a local session with "motabench session start")');
   return c;
+}
+// 候选命令成功后把最新的 state_version 写回本地会话文件（如果正在使用会话）
+function rememberStateVersion(c) {
+  const sess = readLocalSession();
+  if (!sess || sess.base_url !== c.baseUrl) return;
+  const sv = c.stateVersion;
+  if (Number.isInteger(sv) && sv !== sess.state_version) { sess.state_version = sv; fs.writeFileSync(sessionFilePath(), JSON.stringify(sess, null, 2)); }
 }
 
 function printCheck(name, status, detail) {
@@ -100,9 +138,12 @@ function printCheck(name, status, detail) {
 }
 
 // ---------- doctor ----------
-async function doctor({ json }) {
+async function doctor({ json, mode = null }) {
   const checks = [];
   const add = (name, status, detail) => { checks.push({ name, status, detail }); printCheck(name, status, detail); };
+  const doctorMode = mode || null;
+  if (doctorMode && !['visual', 'structured', 'tool', 'code'].includes(doctorMode)) fail(`unknown --mode "${doctorMode}" (expected visual | structured | tool | code)`);
+  const needCodeBackend = doctorMode === 'code';
   // 1. Node
   const nodeMajor = Number(process.versions.node.split('.')[0]);
   add('node version', nodeMajor >= 20 ? 'pass' : 'fail', `${process.version} (need >= 20)`);
@@ -145,7 +186,7 @@ async function doctor({ json }) {
     add('browser (headless launch)', 'pass', `${browserInfo.family} ${browserInfo.version} via playwright ${browserInfo.playwright}${browserInfo.pinned ? ' (pinned)' : ' (NOT pinned)'}`);
     if (!browserInfo.pinned) checks[checks.length - 1].status = 'warn';
   } catch (e) { add('browser (headless launch)', 'fail', `${String(e.message || e).split('\n')[0]} — run "npm run install-browser"`); }
-  // 7. 代码执行隔离后端
+  // 7. 代码执行隔离后端：只有 code 模式把它当作门槛；其他模式下不可用只是一条提示（不影响开始考试）
   const backend = process.env.MOTABENCH_CODE_BACKEND || 'node-permission';
   if (backend === 'node-permission') {
     try {
@@ -154,13 +195,17 @@ async function doctor({ json }) {
       const res = spawnSync(process.execPath, ['--permission', `--allow-fs-read=${tmp}`, `--allow-fs-write=${tmp}`, '-e', probe], { encoding: 'utf8', cwd: tmp });
       const r = res.status === 0 ? JSON.parse(res.stdout) : { error: res.stderr.split('\n')[0] };
       const enforced = r.read_outside === 'ERR_ACCESS_DENIED' && r.child === 'ERR_ACCESS_DENIED';
-      add('code backend node-permission (process permission model)', enforced ? 'pass' : 'fail', enforced ? 'fs outside workspace and child process are denied' : `unexpected probe result ${JSON.stringify(r)}`);
+      if (enforced) add('code backend node-permission (process permission model)', 'pass', 'fs outside workspace and child process are denied');
+      else if (needCodeBackend) add('code backend node-permission (process permission model)', 'fail', `unexpected probe result ${JSON.stringify(r)}`);
+      else add('code backend node-permission (process permission model)', 'warn', `not available (${JSON.stringify(r)}); only needed for code mode — run "doctor --mode code" to require it`);
       fs.rmSync(tmp, { recursive: true, force: true });
-    } catch (e) { add('code backend node-permission', 'fail', e.message); }
+    } catch (e) { add('code backend node-permission', needCodeBackend ? 'fail' : 'warn', `${e.message}${needCodeBackend ? '' : ' (only needed for code mode)'}`); }
   } else if (backend === 'docker') {
     const v = spawnSync('docker', ['--version'], { encoding: 'utf8' });
     const img = spawnSync('docker', ['image', 'inspect', 'motabench-code:local'], { encoding: 'utf8' });
-    add('code backend docker', v.status === 0 && img.status === 0 ? 'pass' : 'fail', v.status !== 0 ? 'docker not available' : img.status !== 0 ? 'image motabench-code:local not built (see docs/deploy.md)' : 'docker + image present');
+    const ok = v.status === 0 && img.status === 0;
+    const detail = v.status !== 0 ? 'docker not available' : img.status !== 0 ? 'image motabench-code:local not built (see docs/deploy.md)' : 'docker + image present';
+    add('code backend docker', ok ? 'pass' : (needCodeBackend ? 'fail' : 'warn'), ok ? detail : `${detail}${needCodeBackend ? '' : ' (only needed for code mode)'}`);
   } else add(`code backend ${backend}`, 'warn', 'no isolation (plain subprocess); only for trusted local experiments');
   // 8. runs 目录可写
   try {
@@ -216,21 +261,118 @@ async function serve(args) {
 
 // ---------- replay（离线） ----------
 async function replayOffline(runDir) {
-  const { ExamServer } = await load('src', 'server.mjs');
-  const { DIAGNOSTICS } = await load('src', 'diagnostics', 'cases.mjs');
-  const { getMode, getAuxPreset } = await load('src', 'lib', 'config.mjs');
-  const { verifyReplay } = await load('src', 'core', 'replay.mjs');
-  const manifest = JSON.parse(fs.readFileSync(path.join(runDir, 'manifest.json'), 'utf8'));
-  // 离线回放只需要引擎与浏览器：临时运行目录用完即删
-  const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'motabench-replay-'));
-  const server = new ExamServer({ port: 0, runsDir, log: () => {} });
-  await server.start();
+  const { replayOffline: shared } = await load('src', 'core', 'replay.mjs');
+  return shared(runDir);
+}
+
+// 仓库的 git 状态（用于结果包的 experiment.json：记录开局/打包时的代码版本与工作区是否有改动）
+function gitRepoInfo() {
   try {
-    const caseSpec = manifest.run?.case_id ? DIAGNOSTICS.build(manifest.run.case_id, { mode: manifest.mode }) : null;
-    const run = { dir: runDir, modeDef: getMode(manifest.mode), aux: getAuxPreset(manifest.classic_ui_aux?.preset || 'classic'), caseSpec, replayVerification: null };
-    const result = await verifyReplay({ env: server.makeEnv(), run, rewriteReports: false });
-    return result;
-  } finally { await server.close(); fs.rmSync(runsDir, { recursive: true, force: true }); }
+    const run = (a) => spawnSync('git', ['-C', ROOT, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const head = run(['rev-parse', 'HEAD']);
+    if (head.status !== 0) return { head_commit: 'unknown', workspace_dirty: 'unknown', workspace_diff_sha256: null };
+    const st = run(['status', '--porcelain']);
+    const dirty = st.status === 0 && st.stdout.trim().length > 0;
+    const diff = run(['diff', 'HEAD']);
+    const untracked = run(['ls-files', '--others', '--exclude-standard']);
+    const h = createHash('sha256').update(diff.stdout || '').update(untracked.stdout || '');
+    return { head_commit: head.stdout.trim(), workspace_dirty: dirty, workspace_diff_sha256: dirty ? h.digest('hex') : null };
+  } catch { return { head_commit: 'unknown', workspace_dirty: 'unknown', workspace_diff_sha256: null }; }
+}
+
+// ---------- 自助会话（当前主对话里的 Agent 直接参试） ----------
+async function runSession(sub, args, positional) {
+  const sessionMod = await load('src', 'session.mjs');
+  const { MotaBenchClient } = await load('src', 'client.mjs');
+  const file = sessionFilePath();
+  if (sub === 'start') {
+    if (!args.mode) fail('--mode is required (structured|visual|tool|code)');
+    const host = '127.0.0.1';
+    const port = args.port ? Number(args.port) : (process.env.MOTABENCH_PORT ? Number(process.env.MOTABENCH_PORT) : sessionMod.DEFAULT_PORT);
+    const baseUrl = args.url || `http://${host}:${port}`;
+    const runsDir = path.resolve(args['runs-dir'] || process.env.MOTABENCH_RUNS_DIR || path.join(ROOT, 'runs'));
+    const srv = await sessionMod.ensureServer({ root: ROOT, baseUrl, host, port, runsDir, log: (m) => err(m) });
+    const adminToken = process.env.MOTABENCH_ADMIN_TOKEN || sessionMod.readAdminToken(runsDir);
+    if (!adminToken) fail(`no admin token available for the server at ${baseUrl}: set MOTABENCH_ADMIN_TOKEN, or start the server through "motabench session start" (it writes <runs-dir>/.admin-token)`);
+    const prev = sessionMod.readSession(file);
+    if (prev && prev.run_id) { const dir = path.join(path.dirname(file), 'previous'); fs.mkdirSync(dir, { recursive: true }); fs.copyFileSync(file, path.join(dir, `${prev.run_id}-${Date.now()}.json`)); }
+    const admin = new MotaBenchClient({ baseUrl, adminToken });
+    const created = await admin.createRun({
+      mode: args.mode, objective: args.objective || 'clear', budget_profile: args['budget-profile'] || 'pilot-v1', case_id: args['case-id'] || null, label: args.label || null, development: !!args.dev, classic_ui_aux: args.aux,
+      identity: { model: args.model || null, agent: args.agent || null, agent_version: args['agent-version'] || null, tools_and_memory: args['tools-and-memory'] || null, developer_agent_took_exam: !!args['developer-agent'] || null, exposed_to_source_before_exam: !!args['exposed-to-source'] || null },
+    });
+    sessionMod.writeSession(file, {
+      created_at: new Date().toISOString(), base_url: baseUrl, port, runs_dir: runsDir,
+      run_id: created.run_id, mode: created.mode, objective: created.objective, case_id: created.case_id || null, budget_profile: args['budget-profile'] || 'pilot-v1', label: args.label || null,
+      candidate_token: created.candidate_token, admin_token: adminToken, server: { started_by_session: srv.started, pid: srv.pid || null, log_path: srv.log_path || null },
+      state_version: created.state_version, pending: null,
+    });
+    const { candidate_token, ...view } = created;
+    if (!args['with-screenshot'] && view.observation?.screenshot?.png_base64) view.observation.screenshot = { ...view.observation.screenshot, png_base64: undefined, png_omitted: true };
+    compact({ ...view, session_file: path.relative(ROOT, file).replace(/\\/g, '/'), server: srv.started ? 'started' : 'reused' });
+    err(`session saved for ${created.run_id}: "observe", "act", "status", "abort" read ${path.relative(ROOT, file)} automatically (no env vars needed).`);
+    return;
+  }
+  const sess = sessionMod.readSession(file);
+  if (!sess) fail('no local session: run "motabench session start --mode structured --model <model> --agent <agent>" first (see AGENT_START.md)');
+  if (sub === 'show') {
+    let live = null; let liveError = null;
+    try { const c = new MotaBenchClient({ baseUrl: sess.base_url, candidateToken: sess.candidate_token }); live = await c.status(); } catch (e) { liveError = String(e?.message || e); }
+    compact({ session: sessionMod.sessionSummary(sess), server: sess.server || null, live: live ? { state: live.state, state_version: live.state_version, input_index: live.input_index, remaining_budget: live.remaining_budget, termination: live.termination || null, result: live.result || null } : null, live_error: liveError });
+    return;
+  }
+  if (sub === 'finish') {
+    if (!positional[0]) fail('reason required: infrastructure_error | external_interruption');
+    const admin = new MotaBenchClient({ baseUrl: sess.base_url, adminToken: sess.admin_token });
+    compact(await admin.finishRun(sess.run_id, positional[0], args.detail || null));
+    return;
+  }
+  if (sub === 'export') {
+    const dest = path.resolve(args.out || path.join('exports', sess.run_id));
+    compact(sessionMod.exportRunDir({ runsDir: sess.runs_dir, runId: sess.run_id, destDir: dest }));
+    return;
+  }
+  if (sub === 'replay') {
+    let result = null; let method = null;
+    try { const admin = new MotaBenchClient({ baseUrl: sess.base_url, adminToken: sess.admin_token }); result = await admin.replayRun(sess.run_id); method = 'server'; } catch (e) {
+      try { const { replayOffline: offline } = await load('src', 'core', 'replay.mjs'); result = await offline(path.join(sess.runs_dir, sess.run_id)); method = 'offline'; } catch (e2) { result = { executed: false, consistent: null, error: `${e?.message || e} | ${e2?.message || e2}` }; method = 'failed'; }
+    }
+    const full = { method, ...result };
+    fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(path.join(path.dirname(file), `replay-${sess.run_id}.json`), JSON.stringify(full, null, 2));
+    compact(full);
+    process.exitCode = full.consistent === true ? 0 : 1;
+    return;
+  }
+  if (sub === 'package') {
+    const outDir = path.resolve(args.out || path.join('exports', `package-${sess.run_id}`));
+    const attemptClass = typeof args['attempt-class'] === 'string' ? args['attempt-class'] : 'real_agent_attempt';
+    const experimentInput = args.experiment && args.experiment !== true ? parseJson(fs.readFileSync(path.resolve(args.experiment), 'utf8'), '--experiment file') : {};
+    const engineeringInput = args.engineering && args.engineering !== true ? parseJson(fs.readFileSync(path.resolve(args.engineering), 'utf8'), '--engineering file') : null;
+    const runDir = path.join(sess.runs_dir, sess.run_id);
+    if (!fs.existsSync(path.join(runDir, 'report.json'))) fail(`run directory not found: ${runDir}`);
+    // 1) 回放核对（先做：服务端回放会把 replay 结果写回报告，再导出到包内）；服务不可用时退回离线回放
+    let replay; let replayMethod;
+    try { const admin = new MotaBenchClient({ baseUrl: sess.base_url, adminToken: sess.admin_token }); replay = await admin.replayRun(sess.run_id); replayMethod = 'server'; } catch (e) {
+      try { const { replayOffline: offline } = await load('src', 'core', 'replay.mjs'); replay = await offline(runDir); replayMethod = 'offline'; } catch (e2) { replay = { executed: false, consistent: null, error: `${e?.message || e} | ${e2?.message || e2}` }; replayMethod = 'failed'; }
+    }
+    // 2) 导出本次尝试的原始材料
+    const attemptDir = path.join(outDir, 'attempts', sess.run_id);
+    const exported = sessionMod.exportRunDir({ runsDir: sess.runs_dir, runId: sess.run_id, destDir: attemptDir });
+    fs.writeFileSync(path.join(attemptDir, 'replay.json'), JSON.stringify({ method: replayMethod, ...replay }, null, 2));
+    // 3) 写声明与汇总文件，再打 zip
+    const { buildExperiment, summarizeAttempt, writePackageFiles, zipPackage } = await load('src', 'report', 'package.mjs');
+    const manifest = JSON.parse(fs.readFileSync(path.join(attemptDir, 'manifest.json'), 'utf8'));
+    const report = JSON.parse(fs.readFileSync(path.join(attemptDir, 'report.json'), 'utf8'));
+    const experiment = buildExperiment({ manifest, report, experimentInput, attemptClass, repoInfo: gitRepoInfo() });
+    const evidence = { manifest: `attempts/${sess.run_id}/manifest.json`, report: `attempts/${sess.run_id}/report.json`, report_md: `attempts/${sess.run_id}/report.md`, trajectory: `attempts/${sess.run_id}/trajectory.jsonl`, final_snapshot: `attempts/${sess.run_id}/state/final-snapshot.json`, replay: `attempts/${sess.run_id}/replay.json`, screenshots: exported.screenshots ? `attempts/${sess.run_id}/screenshots/` : null };
+    const attempt = summarizeAttempt({ runId: sess.run_id, manifest, report, replay, evidence, attemptClass });
+    const files = ['experiment.json', 'engineering-results.json', 'summary.md', 'summary.json', ...exported.files.map((f) => `attempts/${sess.run_id}/${f}`), `attempts/${sess.run_id}/replay.json`];
+    const summary = writePackageFiles({ outDir, experiment, attempts: [attempt], engineering: engineeringInput, files });
+    const z = zipPackage(outDir);
+    compact({ out_dir: outDir, zip: z.zip, files: summary.files.length, run_id: sess.run_id, attempt_class: attemptClass, replay: { method: replayMethod, consistent: replay.consistent ?? null, steps_compared: replay.steps_compared ?? null, final_state_hash_match: replay.final_state_hash_match ?? null }, valid_scoring_terminal_state: attempt.integrity.valid_scoring_terminal_state, termination: attempt.game.termination_reason });
+    return;
+  }
+  fail(`unknown session subcommand "${sub}" (start | show | finish | export | replay | package)`);
 }
 
 // ---------- main ----------
@@ -238,8 +380,8 @@ async function main() {
   const argv = process.argv.slice(2);
   if (!argv.length || argv[0] === 'help' || argv[0] === '--help' || argv[0] === '-h') { out(USAGE); return; }
   const [cmd, ...cmdRest] = argv;
-  // 有子命令的命令（runs / diagnostics）：第二个 token 是子命令；否则全部 token 都是选项
-  const hasSub = ['runs', 'diagnostics'].includes(cmd);
+  // 有子命令的命令（runs / diagnostics / session）：第二个 token 是子命令；否则全部 token 都是选项
+  const hasSub = ['runs', 'diagnostics', 'session'].includes(cmd);
   const sub = hasSub ? cmdRest[0] : null;
   const rest = hasSub ? cmdRest.slice(1) : cmdRest;
   const args = parseArgs(rest);
@@ -247,7 +389,7 @@ async function main() {
   const jsonOut = (v) => out(JSON.stringify(v, null, 2));
 
   switch (cmd) {
-    case 'doctor': return doctor({ json: !!args.json });
+    case 'doctor': return doctor({ json: !!args.json, mode: typeof args.mode === 'string' ? args.mode : null });
     case 'selftest': return selftest(args);
     case 'serve': return serve(args);
     case 'version': return out(version());
@@ -302,43 +444,62 @@ async function main() {
         r.observation = saveScreenshot(r.observation, file);
         err(`screenshot saved to ${file}`);
       } else if (args['no-screenshot'] && r.observation?.screenshot?.png_base64) r.observation.screenshot.png_base64 = undefined;
-      if (args.json || args.out) { const s = JSON.stringify(r, null, 2); if (args.out) { fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true }); fs.writeFileSync(path.resolve(args.out), s); err(`observation written to ${path.resolve(args.out)}`); } else out(s); return; }
-      out(`state_version=${r.state_version}`);
-      out(JSON.stringify(shortObservation(r.observation), null, 2));
+      rememberStateVersion(c);
+      if (args.summary) { compact({ state_version: r.state_version, observation: shortObservation(r.observation), finished: r.finished, result: r.result || null }); return; }
+      if (args.out) { writePointer(args.out, JSON.stringify(r), 'observation'); return; }
+      prettyOrCompact(r, args);
       return;
     }
     case 'act': {
       const c = await makeClient(args, { needCandidate: true });
+      const sessionMod = await load('src', 'session.mjs');
+      let session = readLocalSession();
+      const usingFile = !!(session && session.base_url === c.baseUrl && session.candidate_token === c.candidateToken);
+      if (!usingFile) session = { version: 1, base_url: c.baseUrl, state_version: null, pending: null };
+      const save = (s) => { if (usingFile) { s.updated_at = new Date().toISOString(); fs.writeFileSync(sessionFilePath(), JSON.stringify(s, null, 2)); } };
       let actions;
       if (args.actions) { const raw = args.actions === '-' ? await readStdin() : fs.readFileSync(path.resolve(args.actions), 'utf8'); actions = parseJson(raw, '--actions file'); if (!Array.isArray(actions)) actions = [actions]; }
       else if (args.action !== undefined) { const a = await readActionJson(args.action === true ? '-' : args.action, '--action'); actions = Array.isArray(a) ? a : [a]; }
       else fail('pass --action JSON or --actions FILE');
-      if (c.stateVersion == null) await c.status().then((s) => { c.stateVersion = s.state_version; }).catch(() => {});
-      const results = [];
-      let i = 0;
-      let failed = 0;
-      for (const action of actions) {
-        i += 1;
-        try {
-          const r = await c.act(action, { expectedStateVersion: args['state-version'] != null ? Number(args['state-version']) : null });
-          results.push(r);
-          const ar = r.action_result || {};
-          err(`[${i}] ${action.type}${action.direction ? ` ${action.direction}` : ''}${action.key ? ` ${action.key}` : ''} → inputs ${ar.inputs_executed ?? 0}${ar.stopped_by_judge ? ` (stopped: ${ar.stopped_by_judge})` : ''} state_version=${r.state_version}${r.finished ? ' FINISHED' : ''}`);
-          if (args.json) out(JSON.stringify({ index: i, action, response: args['full-output'] ? r : { state_version: r.state_version, finished: r.finished, action_result: r.action_result, observation: shortObservation(r.observation), result: r.result || null } }, null, 2));
-          else if (r.observation) out(JSON.stringify(shortObservation(r.observation)));
-          if (r.finished) { out(JSON.stringify({ finished: true, result: r.result }, null, 2)); break; }
-        } catch (e) {
-          failed += 1;
-          results.push({ error: { status: e.status, code: e.code, message: e.message, details: e.details } });
-          err(`[${i}] ${action.type} → ERROR ${e.status || ''} ${e.code || ''}: ${e.message}`);
-          if (args['stop-on-error'] !== false) break;
+      if (!Number.isInteger(session.state_version)) {
+        try { const st = await c.status(); if (Number.isInteger(st.state_version)) { session.state_version = st.state_version; save(session); } } catch { /* runActWithJournal 会在需要时给出明确错误 */ }
+      }
+      const res = await sessionMod.runActWithJournal({ client: c, session, save, actions, explicitRequestId: args['request-id'] || null, expectedStateVersionOverride: args['state-version'] != null ? Number(args['state-version']) : null });
+      const responses = [];
+      let idx = 0;
+      for (const o of res.outputs) {
+        if (o.kind === 'resolved_pending') {
+          err(`[pending ${o.request_id}] ${o.action ? o.action.type : ''} → resolved with the same request_id (not re-executed) state_version=${o.response.state_version}${o.response.finished ? ' FINISHED' : ''}`);
+          responses.push(o.response);
+          if (args.out) continue;
+          if (args.summary) compact({ state_version: o.response.state_version, action_result: o.response.action_result, observation: shortObservation(o.response.observation), finished: o.response.finished, result: o.response.result || null, resolved_pending: true });
+          else prettyOrCompact(o.response, args);
+        } else if (o.kind === 'response') {
+          idx += 1; responses.push(o.response);
+          const ar = o.response.action_result || {};
+          err(`[${idx}] ${o.action.type}${o.action.direction ? ` ${o.action.direction}` : ''}${o.action.key ? ` ${o.action.key}` : ''} → inputs ${ar.inputs_executed ?? 0}${ar.stopped_by_judge ? ` (stopped: ${ar.stopped_by_judge})` : ''} state_version=${o.response.state_version}${o.response.finished ? ' FINISHED' : ''}`);
+          if (args.out) continue;
+          if (args.summary) compact({ state_version: o.response.state_version, action_result: o.response.action_result, observation: shortObservation(o.response.observation), finished: o.response.finished, result: o.response.result || null });
+          else prettyOrCompact(o.response, args);
+        } else if (o.kind === 'error' || o.kind === 'unknown') {
+          const e = o.error;
+          compact({ error: e });
+          err(`[${idx + 1}] ${o.action ? o.action.type : 'pending'} → ERROR ${e.status || ''} ${e.code || ''}: ${e.message}${e.outcome_unknown ? ' (outcome unknown; run the same command again to retry with the same request_id)' : ''}`);
         }
       }
-      if (args.out) { fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true }); fs.writeFileSync(path.resolve(args.out), JSON.stringify(results, null, 2)); err(`responses written to ${path.resolve(args.out)}`); }
-      process.exitCode = failed ? 1 : 0;
+      if (args.out && responses.length) writePointer(args.out, JSON.stringify(responses.length === 1 ? responses[0] : responses), 'action_response');
+      process.exitCode = res.exitCode;
       return;
     }
-    case 'status': { const c = await makeClient(args, { needCandidate: true }); return jsonOut(await c.status()); }
+    case 'status': {
+      const c = await makeClient(args, { needCandidate: true });
+      const st = await c.status();
+      if (Number.isInteger(st.state_version)) { const sess = readLocalSession(); if (sess && sess.base_url === c.baseUrl) { sess.state_version = st.state_version; fs.writeFileSync(sessionFilePath(), JSON.stringify(sess, null, 2)); } }
+      if (args.out) { writePointer(args.out, JSON.stringify(st), 'status'); return; }
+      prettyOrCompact(st, args);
+      return;
+    }
+    case 'usage': { const c = await makeClient(args, { needCandidate: true }); const raw = args.report === undefined || args.report === true ? '{}' : (args.report === '-' ? await readStdin() : args.report); return jsonOut(await c.reportUsage(parseJson(raw, '--report'))); }
     case 'tool': {
       const c = await makeClient(args, { needCandidate: true });
       if (!args.name) fail('--name is required (damage|simulate|release_branch)');
@@ -368,6 +529,16 @@ async function main() {
         process.exit(result.all_ok ? 0 : 1);
       }
       return fail('usage: diagnostics list | show <case_id> | verify');
+    }
+    case 'session': return runSession(sub, args, positional);
+    case 'aggregate-packages': {
+      if (!positional.length) fail('usage: motabench aggregate-packages <result-package-dir-or-zip>... [--out FILE.md] [--json FILE]');
+      const { aggregatePackages, renderPackageAggregate } = await load('src', 'report', 'packages.mjs');
+      const a = aggregatePackages(positional.map((p) => path.resolve(p)));
+      const md = renderPackageAggregate(a);
+      if (args.out) { fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true }); fs.writeFileSync(path.resolve(args.out), md); err(`written to ${path.resolve(args.out)}`); } else out(md);
+      if (args.json) { fs.mkdirSync(path.dirname(path.resolve(args.json)), { recursive: true }); fs.writeFileSync(path.resolve(args.json), JSON.stringify(a, null, 2)); err(`json written to ${path.resolve(args.json)}`); }
+      return;
     }
     case 'aggregate': {
       const inputs = positional.length ? positional : (args._.length ? args._ : [path.join(ROOT, 'runs')]);

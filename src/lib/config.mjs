@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PROJECT_ROOT } from './gametree.mjs';
 
-export const BENCH_VERSION = '0.1.2';
+export const BENCH_VERSION = '0.2.0';
 export const PROTOCOL_VERSION = '1';
 // 规则版本：经典主卷 + 固定的上游提交（规则数值、地图、事件均未改动）
 export const RULES_VERSION = 'classic-24f-3bcfcc3/1';

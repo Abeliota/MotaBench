@@ -1,6 +1,9 @@
-# MotaBench v0.1.2
+# MotaBench v0.2.0
 
 **MotaBench: Evaluating Long-Horizon Planning and Resource Management in Large Language Model Agents**
+
+> **让当前 Agent 直接参试 → [AGENT_START.md](AGENT_START.md)**
+> 在任何 coding agent 的主对话里：环境准备 → 工程检查 → `session start` 创建一局 → 当前模型自己观察、决策、提交动作直到真实终止 → 回放核对 → 统一结果包（`summary.md` / `summary.json` / `experiment.json` / `engineering-results.json` / `attempts/<run_id>/` + `.zip`）。不需要另开考生会话、独立候选项目、容器或隔离环境。
 
 MotaBench 把固定版本的《24 层魔塔》（arcxingye/MagicTower，HTML5 复刻版 v1.4.2）包成一个可复现、可审计的评测环境：评测器持有游戏引擎与裁判，被测 Agent 只能通过版本化的 HTTP/JSON 接口观察与行动；每局产出可回放核对的轨迹、预算用量与报告，并附一组经过引擎交叉验证的诊断题。
 
@@ -10,7 +13,29 @@ MotaBench 把固定版本的《24 层魔塔》（arcxingye/MagicTower，HTML5 �
 >
 > v0.2 预实验阶段：用 v0.1.1 引擎完成了一局[独立考生预实验](docs/independent-pilot.md)（新启动的考生会话、一次一个动作的交互政策、带开发条件标记，不是正式测评）。这一局暴露了"使用楼层传送器后评测器卡死"的故障；它被裁定为由评测器故障截断的工程样本（[裁定与统计勘误](docs/independent-pilot-r1-ruling.md)），不纳入正常能力比较。
 >
-> v0.1.2（第二次独立预实验 r2 的固定版本）：修复楼层传送后评测器未稳定、稳定超时后对局不结束的故障；输入未能结算时对局立即以 `infrastructure_error` 结束，报告分别记录未结算输入、最后已提交状态与故障现场；不消耗钥匙的门正确记为 `door_open`；考生客户端 0.1.2 默认输出完整公共 JSON（单行无缩进），`--pretty` 只排版、`--summary` 是摘要、`--out` + `slice` 无损保存与分段读取；新增 [r2 冻结计划](docs/independent-pilot-r2-plan.md) 与 [r2 交接步骤](docs/independent-pilot-r2-handoff.md)。第二次预实验尚未运行（等待在独立的新项目会话里启动）。逐项验证见 [docs/verification.md](docs/verification.md) 第 2.0 节。
+> v0.1.2（第二次独立预实验 r2 的固定版本）：修复楼层传送后评测器未稳定、稳定超时后对局不结束的故障；输入未能结算时对局立即以 `infrastructure_error` 结束，报告分别记录未结算输入、最后已提交状态与故障现场；不消耗钥匙的门正确记为 `door_open`；考生客户端 0.1.2 默认输出完整公共 JSON（单行无缩进），`--pretty` 只排版、`--summary` 是摘要、`--out` + `slice` 无损保存与分段读取；新增 r2 冻结计划与交接步骤。逐项验证见 [docs/verification.md](docs/verification.md) 第 2.1 节。
+>
+> v0.2.0（默认使用方式变更）：**当前主对话可以直接完成工程测试与实际参试**——新增 [AGENT_START.md](AGENT_START.md)、自助会话 `motabench session start|show|finish|export|replay|package`（自动启动/复用本机服务、会话保存在被忽略的 `.motabench/session.json`、请求日志与安全重试）、主 CLI 的 `observe`/`act`/`status` 默认输出完整公共 JSON（`--summary`/`--pretty`/`--out` 可选）、统一结果包 `motabench.result-package/1` 与跨 Agent 汇总 `motabench aggregate-packages`。旧的"另开独立新项目会话"的 r2 交接流程保留为可选用法（见 [r2 交接步骤](docs/independent-pilot-r2-handoff.md)）。
+
+## 0. 默认用法：在当前主对话里直接测试
+
+完整步骤见 [AGENT_START.md](AGENT_START.md)。最短版本（在仓库根目录）：
+
+```bat
+npm ci && npm run setup && node bin/motabench.mjs doctor --mode structured
+npm test && npm run selftest
+node bin/motabench.mjs session start --mode structured --objective clear --budget-profile pilot-v1 --model <模型名> --agent <Agent 名> --label <标签> --dev --developer-agent --exposed-to-source
+node bin/motabench.mjs observe
+node bin/motabench.mjs act --action "{\"type\":\"move\",\"direction\":\"up\"}"
+:: … 继续观察/决策/提交，直到 status 显示 finished …
+node bin/motabench.mjs session replay
+node bin/motabench.mjs session package --out exports\package-<run_id> --experiment .motabench\experiment-input.json --engineering .motabench\engineering-results.json --attempt-class real_agent_attempt
+```
+
+- `session start` 自动启动/复用本机评测服务、创建对局，并把会话（地址、令牌、`state_version`、未完成的请求）写进 `.motabench/session.json`（git 忽略）；之后 `observe` / `act` / `status` / `abort` 自动读取它，不需要环境变量或手工复制令牌。
+- `observe` / `act` / `status` 默认输出**完整公共 JSON**（单行无缩进）；`--pretty` 只排版，`--summary` 是摘要（不含地图、对话与选项）。
+- `act` 带请求日志：网络失败时退出码 2（结果未知，不代表对局结束），再运行同一命令会用同一 `request_id` 重试，不会重复执行。
+- 结果包（`motabench.result-package/1`）把**工程测试结果**（`engineering-results.json`、`attempt_class`）与**真实 Agent 参试**分开；`motabench aggregate-packages <包...>` 可汇总多个 Agent 的结果包。
 
 ## 1. 它做什么
 
@@ -68,8 +93,8 @@ macOS：步骤相同，但**本版本未在 macOS 上验证**。
 :: 0) 自检（无需任何模型凭据）
 npm run selftest                      :: 约 1 分钟：四种模式 + 协议语义 + 1 道诊断题 + 回放
 npm run selftest -- --full            :: 约 4 分钟：全部诊断题经公开协议走参考路线 + oracle 引擎交叉验证
-npm test                              :: 86 个单元测试
-npm run test:e2e                      :: 63 个端到端测试（真实浏览器与引擎，约 8 分钟）
+npm test                              :: 98 个单元测试
+npm run test:e2e                      :: 64 个端到端测试（真实浏览器与引擎，约 9 分钟）
 npm run test:cli                      :: 43 项 CLI 全流程检查：启动真实服务走完创建 → 动作 → 导出 → 回放（约 3 分钟）
 :: 1) 启动评测服务（终端 1）
 npm run serve -- --port 8787 --runs-dir runs
@@ -98,31 +123,33 @@ node bin/motabench.mjs aggregate runs --out exports\summary.md --json exports\su
 
 无模型的接入示例（可直接运行）：`examples/minimal-client.mjs`（单文件、零依赖）与 `examples/scripted-agent.mjs`（基于客户端库的脚本策略）。
 
-**让真实模型参加**：把 [`candidate-kit/`](candidate-kit/README.md)（零依赖通信客户端 + 公共规则 + 提示词模板）单独复制给考生 Agent 的作者，创建对局后把评测器地址与 `candidate_token` 交给它即可；它不需要本仓库的其他文件。若参加考试的是参与开发本项目的 Agent，或它在考前接触过本仓库源码 / 游戏资源，请在创建对局时加上 `--developer-agent` / `--exposed-to-source`，这样的对局会单独分组，不与正式条件混排。开发者 Agent 的一次开发条件试跑记录见 [docs/first-trial.md](docs/first-trial.md)。
+**让真实模型参加**：默认方式见 [AGENT_START.md](AGENT_START.md)——在当前主对话里用 `motabench session start` 开局，由当前模型自己观察、决策、提交动作，结束后 `session replay` / `session package` 生成统一结果包；开发会话参试、读过源码、知道以前的试跑结果都作为条件如实声明（`--developer-agent` / `--exposed-to-source`），不会自动判无效。外部 Agent 也可以用自包含的 [`candidate-kit/`](candidate-kit/README.md)（零依赖通信客户端 + 公共规则 + 提示词模板）：把目录复制给对方，创建对局后提供评测器地址与 `candidate_token` 即可。开发者 Agent 的一次开发条件试跑记录见 [docs/first-trial.md](docs/first-trial.md)。
 
 样例报告：[examples/sample-run-v0.1.1/report.md](examples/sample-run-v0.1.1/report.md)（v0.1.1 口径）；v0.1.0 的历史样例 [examples/sample-run/report.md](examples/sample-run/report.md) 原样保留（旧口径，聚合时不纳入）；真实模型试跑的材料在 [examples/first-trial-v0.1.1/](examples/first-trial-v0.1.1/)，第一次独立考生预实验的材料在 [examples/independent-pilot-v0.2/](examples/independent-pilot-v0.2/)（另附裁定 sidecar `ruling.json` 与重建核对过哈希的冻结计划原始字节 `plan-frozen-original.md`；聚合时该局按裁定剔除、仍计入试验总数）。
 
 ## 4. 仓库结构
 
 ```
+AGENT_START.md      默认入口：在当前主对话里直接完成环境准备、工程检查、实际参试、回放与统一结果包
 adapter/            注入游戏页面的三段脚本：引擎挂钩与输入结算 / 观测 / 标准工具
 src/game/           浏览器启动、页面封装、静态游戏服务、状态哈希
 src/core/           Run（会话/预算/裁判/日志/检查点与恢复）、动作规划、统一输入分派、预算、裁判纯函数、回放
 src/protocol/       JSON Schema 校验；发往考生的数据的统一裁剪出口（public.mjs）
+src/session.mjs     自助会话层：本地会话文件、自动启动/复用服务、请求日志与安全重试（不调用模型）
 src/server.mjs      HTTP/JSON 评测服务（控制方与考生两套令牌）
 src/client.mjs      零依赖公共客户端库
 src/tools/          伤害计算与分支模拟（每局一个模拟器）
 src/code/           code 模式受控执行器与考生 SDK
 src/diagnostics/    诊断题楼层、纯模型 oracle、题库注册表与引擎交叉验证
-src/report/         manifest / 报告 / 聚合
-bin/motabench.mjs   薄 CLI
+src/report/         manifest / 报告 / 聚合 / 结果包（package.mjs、packages.mjs）与零依赖 zip（zip.mjs）
+bin/motabench.mjs   薄 CLI（含 session start|show|finish|export|replay|package 与 aggregate-packages）
 configs/            模式、预算、里程碑、游戏资源锁（逐文件 sha256）、已知差异登记
 schemas/            动作请求 / 错误 / 报告的 JSON Schema（2020-12）
 scripts/            获取与校验游戏资源、安装浏览器、审计、标定、测试入口、样例生成、启动包生成
 deploy/             容器化参考（评测服务镜像与编排、code 模式执行镜像）——本版本未实机验证
 tests/unit tests/e2e
-docs/               来源与补丁、协议、规则、评分与计量、接入、诊断、部署、验证记录、首次真实试跑记录
-examples/           考生指令、最小客户端、脚本示例、样例运行（v0.1.0 与 v0.1.1）、真实试跑材料
+docs/               来源与补丁、协议、规则、评分与计量、接入、诊断、部署、验证记录、试跑记录与裁定
+examples/           考生指令、最小客户端、脚本示例、样例运行、试跑材料与结果包
 candidate-kit/      自包含的考生启动包（通信客户端、规则、提示词模板）
 ```
 
@@ -132,15 +159,15 @@ candidate-kit/      自包含的考生启动包（通信客户端、规则、提
 - [docs/protocol.md](docs/protocol.md) — HTTP/JSON 协议、schema、动作语义、错误与幂等、断点恢复、报告口径说明
 - [docs/rules.md](docs/rules.md) — 动作空间、辅助设置、观测策略、预算规则、终止原因
 - [docs/scoring-and-metering.md](docs/scoring-and-metering.md) — 目标与计分、真实最终资源与展示值的分离、里程碑、计量口径、pilot-v1 标定、聚合
-- [docs/agent-onboarding.md](docs/agent-onboarding.md) — 外部 Agent 如何接入
+- [docs/agent-onboarding.md](docs/agent-onboarding.md) — 外部 Agent 如何接入（协议与接入要点；默认自助流程见 [AGENT_START.md](AGENT_START.md)）
 - [docs/diagnostics.md](docs/diagnostics.md) — 诊断题设计、oracle 与验证结果
 - [docs/deploy.md](docs/deploy.md) — 安装与迁移、容器参考、运行目录、中断恢复
 - [docs/verification.md](docs/verification.md) — 验证清单与本轮实际执行记录
 - [docs/first-trial.md](docs/first-trial.md) — 首次真实模型试跑（开发者 Agent、开发条件）
 - [docs/independent-pilot.md](docs/independent-pilot.md) — v0.2 预实验：第一次独立考生预实验的实验计划、结果与分析（含由它发现并修复的评测器故障）
 - [docs/independent-pilot-r1-ruling.md](docs/independent-pilot-r1-ruling.md) — 第一次独立预实验的外置裁定与统计勘误（不纳入正常能力比较；原始材料未改动）
-- [docs/independent-pilot-r2-plan.md](docs/independent-pilot-r2-plan.md) — 第二次独立预实验的冻结计划（条件、预算、提示词原文、输出测量、验收标准）
-- [docs/independent-pilot-r2-handoff.md](docs/independent-pilot-r2-handoff.md) — 第二次独立预实验的交接步骤（新项目会话、启动与导出命令）
+- [docs/independent-pilot-r2-plan.md](docs/independent-pilot-r2-plan.md) — 第二次独立预实验的冻结计划（旧方案的可选用法；未执行）
+- [docs/independent-pilot-r2-handoff.md](docs/independent-pilot-r2-handoff.md) — 第二次独立预实验的交接步骤（旧方案 / 可选用法，自 v0.2.0 起不再是默认）
 - [THIRD_PARTY.md](THIRD_PARTY.md) — 自有代码与第三方资源的边界
 
 ## 6. 已知限制（详见 docs/verification.md）

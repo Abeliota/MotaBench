@@ -1,6 +1,7 @@
 // 回放验证：在全新的浏览器上下文中，用相同的引擎、初始配置与已提交的原子输入序列重放，
 // 逐步核对核心状态哈希，并核对终局完整快照。可复现性指"相同引擎 + 初始配置 + 动作序列 → 相同游戏状态与结局"。
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { GamePage } from '../game/page.mjs';
 import { stateHash, heroHash } from '../game/state.mjs';
@@ -59,4 +60,20 @@ export async function verifyReplay({ env, run, timeoutMs = null, rewriteReports 
   // 离线回放（只拿到导出目录）时没有完整的 run 对象，不重写报告
   if (rewriteReports) { try { await writeReports(run, dir); } catch (e) { env.log?.('warn', 'rewriting report after replay failed', e); } }
   return result;
+}
+
+// 离线回放一份已导出的对局目录（manifest / trajectory / 终局快照）：只需要引擎与浏览器，起一个进程内临时服务。
+export async function replayOffline(runDir) {
+  const { ExamServer } = await import('../server.mjs');
+  const { DIAGNOSTICS } = await import('../diagnostics/cases.mjs');
+  const { getMode, getAuxPreset } = await import('../lib/config.mjs');
+  const manifest = JSON.parse(fs.readFileSync(path.join(runDir, 'manifest.json'), 'utf8'));
+  const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'motabench-replay-'));
+  const server = new ExamServer({ port: 0, runsDir, log: () => {} });
+  await server.start();
+  try {
+    const caseSpec = manifest.run?.case_id ? DIAGNOSTICS.build(manifest.run.case_id, { mode: manifest.mode }) : null;
+    const run = { dir: runDir, modeDef: getMode(manifest.mode), aux: getAuxPreset(manifest.classic_ui_aux?.preset || 'classic'), caseSpec, replayVerification: null };
+    return await verifyReplay({ env: server.makeEnv(), run, rewriteReports: false });
+  } finally { await server.close(); fs.rmSync(runsDir, { recursive: true, force: true }); }
 }

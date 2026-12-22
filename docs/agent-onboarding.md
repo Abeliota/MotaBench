@@ -1,5 +1,7 @@
 # 外部 Agent 接入指南
 
+> **默认流程（v0.2.0 起）**：如果 Agent 就在本仓库的主对话里工作，直接用 [AGENT_START.md](../AGENT_START.md) 的自助流程（`motabench session start` → `observe` / `act` → `session replay` / `session package`），不需要另开考生会话或手工传递令牌：`session start` 会自动启动/复用本机服务、创建对局并把会话保存在被忽略的 `.motabench/session.json`。本文件其余部分说明协议层面的接入要点（令牌、接口、模式权限、开发条件声明），对自助流程、外部分离接入和 candidate-kit 都适用。
+
 本文面向**被测 Agent 的作者**。MotaBench 不包含任何模型调用：评测器只提供游戏环境、协议、预算与裁判；"看观测 → 决策 → 提交动作"的循环由你的 Agent 实现，用什么模型、什么框架都可以，也可以完全不用模型（仓库内的示例都是无模型的脚本）。
 
 ## 1. 你会拿到什么

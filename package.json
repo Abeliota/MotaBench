@@ -1,6 +1,6 @@
 {
   "name": "motabench",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "MotaBench: Evaluating Long-Horizon Planning and Resource Management in Large Language Model Agents",
   "private": true,
   "type": "module",

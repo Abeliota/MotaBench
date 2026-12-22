@@ -254,7 +254,7 @@ cd /d <考生工作目录> && run.cmd node candidate-client.mjs status --json
 | 稳定等待超时后对局不结束，后续输入进入引擎却不被结算 | 考生多消耗了约 20 分钟；终局快照与轨迹不一致；报告没有记录故障 | 已修复：超时后对局立即以 `infrastructure_error` 结束，报告的 `anomalies` 注明未结算的输入，之后的请求返回 `409 run_finished`（`src/game/page.mjs`、`src/core/run.mjs`） |
 | 未结算输入存在时，瞬移请求得到 `ReferenceError` | 恢复尝试中的一次请求得到无意义的错误 | 已修复：改为引用适配器对象上的结算函数 |
 
-复现与回归：新增 `tests/e2e/fly.test.mjs`（2 项）。修复前运行，两项都失败，其中楼层传送一项得到的正是本局的错误（`500 engine did not reach a stable state`）；修复后两项通过，完整回归也全部通过（见 [verification.md](verification.md) 第 2.0 节）。本局材料由修复前的评测器产生，作为失败样本原样保留。
+复现与回归：新增 `tests/e2e/fly.test.mjs`（2 项）。修复前运行，两项都失败，其中楼层传送一项得到的正是本局的错误（`500 engine did not reach a stable state`）；修复后两项通过，完整回归也全部通过（见 [verification.md](verification.md) 第 2.1 节）。本局材料由修复前的评测器产生，作为失败样本原样保留。
 
 ### 4.2 考生的接口使用问题
 
