@@ -163,6 +163,7 @@ candidate-kit/      自包含的考生启动包（通信客户端、规则、提
 - [docs/diagnostics.md](docs/diagnostics.md) — 诊断题设计、oracle 与验证结果
 - [docs/deploy.md](docs/deploy.md) — 安装与迁移、容器参考、运行目录、中断恢复
 - [docs/verification.md](docs/verification.md) — 验证清单与本轮实际执行记录
+- [docs/direct-attempt-v0.2.md](docs/direct-attempt-v0.2.md) — v0.2.0 第一次主对话直接参试记录（structured / clear / pilot-v1；Agent 本人决策到 MT7 后主动放弃，回放一致）
 - [docs/first-trial.md](docs/first-trial.md) — 首次真实模型试跑（开发者 Agent、开发条件）
 - [docs/independent-pilot.md](docs/independent-pilot.md) — v0.2 预实验：第一次独立考生预实验的实验计划、结果与分析（含由它发现并修复的评测器故障）
 - [docs/independent-pilot-r1-ruling.md](docs/independent-pilot-r1-ruling.md) — 第一次独立预实验的外置裁定与统计勘误（不纳入正常能力比较；原始材料未改动）

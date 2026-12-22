@@ -1,0 +1,15 @@
+{
+  "method": "fresh_context_replay_of_atomic_inputs",
+  "steps_compared": 377,
+  "mismatches": [],
+  "consistent": true,
+  "final_state_hash_match": true,
+  "started_at": "2026-12-22T08:59:33.457Z",
+  "timeout_sec": 1800,
+  "timed_out": false,
+  "final_state_hash": {
+    "replayed": "b808b5abedcf291cef9ce9430fa4291f2f9d635ee8394f247921f412822060f6",
+    "recorded": "b808b5abedcf291cef9ce9430fa4291f2f9d635ee8394f247921f412822060f6"
+  },
+  "finished_at": "2026-12-22T09:00:57.201Z"
+}

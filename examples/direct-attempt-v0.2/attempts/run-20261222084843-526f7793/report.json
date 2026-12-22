@@ -1,0 +1,438 @@
+{
+  "schema": "motabench.report/2",
+  "report_semantics": {
+    "version": "motabench.report-semantics/2",
+    "final_resources": "last_engine_state：引擎最后的真实状态",
+    "display_override": "终局脚本把 HP 字段覆写为 攻击+防御 的展示性变化只记录在 resources.ledger.display_overrides 与 outcome.terminal_display_state，不计入资源变化",
+    "battle_accounting": "battle_count 为战斗场数；battle_count_with_hp_loss 只统计实际损血的战斗；hp_lost_in_battles 为战斗损血合计（正数）"
+  },
+  "bench_version": "0.2.0",
+  "protocol_version": "1",
+  "generated_at": "2026-12-22T09:00:57.203Z",
+  "run": {
+    "run_id": "run-20261222084843-526f7793",
+    "label": "direct-attempt-v0.2",
+    "created_at": "2026-12-22T08:48:43.692Z",
+    "started_at": "2026-12-22T08:48:46.045Z",
+    "finished_at": "2026-12-22T08:57:53.828Z",
+    "development": true,
+    "case_id": null,
+    "case_version": null,
+    "initial_state_source": "engine_default",
+    "initial_state_detail": "core.events.startGame(\"\") → MT0 (6,10)，难度选择为空（原版 startDirectly 流程）",
+    "human_intervention": "none",
+    "developer_agent_took_exam": true,
+    "exposed_to_source_before_exam": true,
+    "paused_at": null
+  },
+  "objective": "clear",
+  "mode": "structured",
+  "termination": {
+    "reason": "agent_abort",
+    "at": "2026-12-22T08:57:53.828Z",
+    "triggered_by": "candidate",
+    "budgets": null,
+    "detail": "Agent decision: stop at MT7 after a real attempt from the normal initial state (377 atomic inputs, 0 invalid requests, wall 543s). Progress: MT0 to MT7, lv 1, hp 1589, atk 26, def 27, exp 96, gold 50, keys 2Y/4B/0R; gained the monster book, iron sword, red and blue jewels, keys and potions; bought 防御+4 twice at the 3F shop (def 13 to 21 then 17 to 21? wait) ...",
+    "unsolvable_claim": null,
+    "proven_unsolvable": false,
+    "proven_unsolvable_note": "v0.1 不提供\"已证明无法完成\"的判定；agent_abort 与搜索失败不会被自动记为不可解。"
+  },
+  "outcome": {
+    "cleared": false,
+    "ending": null,
+    "ending_basis": null,
+    "termination_reason": "agent_abort",
+    "native_score": null,
+    "true_final_hp": null,
+    "display_score_hp": null,
+    "final_stats": {
+      "hp": 1589,
+      "atk": 26,
+      "def": 27,
+      "mdef": 0,
+      "lv": 1,
+      "money": 50,
+      "experience": 96,
+      "keys": {
+        "yellowKey": 2,
+        "blueKey": 4,
+        "redKey": 0
+      },
+      "loc": {
+        "x": 8,
+        "y": 7,
+        "direction": "left"
+      },
+      "floor_id": "MT7"
+    },
+    "final_stats_source": "last_engine_state",
+    "final_stats_note": "未通关：取引擎最后的真实状态（不存在展示性覆写）",
+    "final_battle": null,
+    "terminal_display_state": null,
+    "scoring_capture": null,
+    "anomalies": [],
+    "native_hero_steps": 293
+  },
+  "milestones": {
+    "version": "milestones-v1",
+    "completed": [
+      {
+        "id": "floor_MT1",
+        "label": "到达 主塔 1 层",
+        "input_index": 28
+      },
+      {
+        "id": "item_book",
+        "label": "获得 怪物手册",
+        "input_index": 30
+      },
+      {
+        "id": "floor_MT2",
+        "label": "到达 主塔 2 层",
+        "input_index": 61
+      },
+      {
+        "id": "floor_MT3",
+        "label": "到达 主塔 3 层",
+        "input_index": 71
+      },
+      {
+        "id": "shop_moneyShop1",
+        "label": "开启 3F 金币商店（贪婪之神）",
+        "input_index": 151
+      },
+      {
+        "id": "floor_MT4",
+        "label": "到达 主塔 4 层",
+        "input_index": 183
+      },
+      {
+        "id": "floor_MT5",
+        "label": "到达 主塔 5 层",
+        "input_index": 328
+      },
+      {
+        "id": "floor_MT6",
+        "label": "到达 主塔 6 层",
+        "input_index": 348
+      },
+      {
+        "id": "floor_MT7",
+        "label": "到达 主塔 7 层",
+        "input_index": 355
+      }
+    ],
+    "total": 42,
+    "highest_floor": {
+      "number": 7,
+      "floor_id": "MT7"
+    },
+    "note": "里程碑完成度只是进度描述，不抵消通关失败，也不代表剩余可解性；最高到达楼层仅为描述项。"
+  },
+  "resources": {
+    "final": {
+      "hp": 1589,
+      "atk": 26,
+      "def": 27,
+      "mdef": 0,
+      "lv": 1,
+      "money": 50,
+      "experience": 96,
+      "loc": {
+        "x": 8,
+        "y": 7,
+        "direction": "left"
+      },
+      "keys": {
+        "yellowKey": 2,
+        "blueKey": 4,
+        "redKey": 0
+      },
+      "tools": {},
+      "constants": {
+        "book": 1
+      },
+      "flags": {
+        "poison": false,
+        "weak": false,
+        "curse": false,
+        "visited_MT0": true,
+        "visited_MT1": true,
+        "hatred": 68,
+        "visited_MT2": true,
+        "visited_MT3": true,
+        "visited_MT4": true,
+        "visited_MT5": true,
+        "visited_MT6": true,
+        "visited_MT7": true
+      },
+      "flyRange": [
+        "MT0",
+        "MT1",
+        "MT2",
+        "MT3",
+        "MT4",
+        "MT5",
+        "MT6",
+        "MT7"
+      ],
+      "steps": 293
+    },
+    "final_source": "last_engine_state",
+    "engine_final_hero": {
+      "hp": 1589,
+      "atk": 26,
+      "def": 27,
+      "mdef": 0,
+      "lv": 1,
+      "money": 50,
+      "experience": 96,
+      "loc": {
+        "x": 8,
+        "y": 7,
+        "direction": "left"
+      },
+      "keys": {
+        "yellowKey": 2,
+        "blueKey": 4,
+        "redKey": 0
+      },
+      "tools": {},
+      "constants": {
+        "book": 1
+      },
+      "flags": {
+        "poison": false,
+        "weak": false,
+        "curse": false,
+        "visited_MT0": true,
+        "visited_MT1": true,
+        "hatred": 68,
+        "visited_MT2": true,
+        "visited_MT3": true,
+        "visited_MT4": true,
+        "visited_MT5": true,
+        "visited_MT6": true,
+        "visited_MT7": true
+      },
+      "flyRange": [
+        "MT0",
+        "MT1",
+        "MT2",
+        "MT3",
+        "MT4",
+        "MT5",
+        "MT6",
+        "MT7"
+      ],
+      "steps": 293
+    },
+    "ledger": {
+      "gains": {
+        "key:yellowKey": 14,
+        "key:blueKey": 5,
+        "key:redKey": 2,
+        "constant:book": 1,
+        "money": 100,
+        "experience": 96,
+        "atk": 16,
+        "def": 17,
+        "hp": 2600
+      },
+      "spends": {
+        "key:yellowKey": -12,
+        "key:redKey": -2,
+        "hp": -2011,
+        "money": -50,
+        "key:blueKey": -1
+      },
+      "by_cause": {
+        "item_get": {
+          "key:yellowKey": 14,
+          "key:blueKey": 5,
+          "key:redKey": 2,
+          "constant:book": 1,
+          "atk": 16,
+          "def": 9,
+          "hp": 2600
+        },
+        "door_open": {
+          "key:yellowKey": -12,
+          "key:redKey": -2,
+          "key:blueKey": -1
+        },
+        "battle_start": {
+          "hp": -2011,
+          "money": 100,
+          "experience": 96
+        },
+        "choices": {
+          "def": 8,
+          "money": -50
+        }
+      },
+      "battle_count": 34,
+      "battle_count_with_hp_loss": 26,
+      "hp_lost_in_battles": 2011,
+      "display_overrides": [],
+      "note": "游戏资源变化与展示性状态变化分开表达：终局展示覆写只出现在 display_overrides，不计入获得、消耗或战斗损血。"
+    },
+    "note": "账本为逐输入资源差分按事件原因归类；不对\"剩得多/杀得多/损血少\"作任何优劣解释。"
+  },
+  "counts": {
+    "requests": 383,
+    "invalid_requests": 0,
+    "observation_queries": 8,
+    "atomic_inputs": 377,
+    "grid_moves": 293,
+    "bump_interactions": 51,
+    "blocked_moves": 7,
+    "menu_inputs": 26,
+    "free_key_inputs": 0,
+    "clicks": 0,
+    "teleports": 0,
+    "scripted_steps": 0,
+    "floor_changes": 10,
+    "battles": 34,
+    "items_got": 38,
+    "doors_opened": 15,
+    "items_used": 0,
+    "shop_purchases": 2,
+    "forbidden_inputs": 0,
+    "ignored_inputs": 0,
+    "tool_calls": 0,
+    "damage_calls": 0,
+    "sim_calls": 0,
+    "sim_atomic_inputs": 0,
+    "sim_branches_created": 0,
+    "sim_steps_returned": 0,
+    "code_runs": 0,
+    "code_wall_time_sec": 0,
+    "code_failed_runs": 0,
+    "rpc_calls": 0,
+    "workspace_writes": 0,
+    "engine_time_sec": 80.28
+  },
+  "time": {
+    "wall_time_sec": 547.783,
+    "downtime": [],
+    "resumed": [],
+    "wall_time_note": "从首次观测可用起算；含思考等待、工具运行与代码执行；已记录的平台停机按预声明策略排除。"
+  },
+  "costs": [
+    {
+      "name": "model_calls",
+      "value": null,
+      "unit": "calls",
+      "scope": "candidate_agent",
+      "status": "unavailable"
+    },
+    {
+      "name": "input_tokens",
+      "value": null,
+      "unit": "tokens",
+      "scope": "candidate_agent",
+      "status": "unavailable"
+    },
+    {
+      "name": "output_tokens",
+      "value": null,
+      "unit": "tokens",
+      "scope": "candidate_agent",
+      "status": "unavailable"
+    },
+    {
+      "name": "cost",
+      "value": null,
+      "unit": "CNY",
+      "scope": "candidate_agent",
+      "status": "unavailable"
+    }
+  ],
+  "diagnostics": null,
+  "enforcement_scope": {
+    "enforced": [
+      "考生只能通过版本化 HTTP/JSON 接口提交动作；动作类型白名单与按键白名单在服务端检查",
+      "不允许的输入在引擎处理函数入口被拦截（见 P-INPUT-FILTER / P-ENGINE-GUARD），而非仅文档声明",
+      "考生端令牌只能访问自己这一局的观测、动作、工具、代码执行与放弃接口；创建/选择模式与预算/导出/回放需要控制方令牌",
+      "预算计数在服务端维护；陈旧 state_version 被拒绝；同一 request_id 重试不重复执行",
+      "游戏页面与引擎 JS 由控制方浏览器持有，考生无页内执行权限",
+      "游戏页面的对外网络请求与 /games/upload.php 上传被中止"
+    ],
+    "not_enforced": [
+      "考生自身机器上的文件系统与网络访问未被隔离：考生进程若与评测器同机运行，理论上可读取本仓库、vendor/ 下的游戏资源（含全部地图与事件脚本）以及运行目录中的报告材料",
+      "游戏静态服务只监听本机回环地址（随机端口），并要求随机路径前缀；这是降低暴露面的措施，不是访问控制",
+      "考生可能拥有本项目看不到的其他工具（浏览器、搜索、其他模型调用）；其使用情况无法由评测器验证",
+      "模型/token 用量只能在考生主动上报时以 self_reported 记录；未上报记为 unavailable"
+    ],
+    "candidate_workspace_isolation": "not_applicable",
+    "candidate_workspace_isolation_verified": null,
+    "candidate_sees_game_source": "not_prevented_on_same_host"
+  },
+  "environment": {
+    "os": {
+      "platform": "win32",
+      "release": "10.0.26300",
+      "arch": "x64"
+    },
+    "node": "v26.13.0",
+    "playwright": "1.66.1",
+    "browser": {
+      "family": "chromium",
+      "channel": "chromium",
+      "version": "161.0.8219.4",
+      "pinned": true,
+      "headless": true
+    },
+    "cpu": {
+      "model": "11th Gen Intel(R) Core(TM) i7-11700KF @ 3.60GHz",
+      "logical_cores": 16
+    },
+    "memory_gb": 32,
+    "game_server": "127.0.0.1 随机端口 + 随机路径前缀（仅控制方浏览器访问）",
+    "code_backend": "node-permission",
+    "hostname_recorded": false
+  },
+  "network": {
+    "blocked_requests": 1,
+    "blocked_detail": [
+      {
+        "t": "2026-12-22T08:48:44.859Z",
+        "url": "http://127.0.0.1:60630/games/upload.php",
+        "resourceType": "xhr",
+        "reason": "game_upload"
+      }
+    ],
+    "game_uploads_blocked": 0
+  },
+  "page_errors": [],
+  "replay": {
+    "method": "fresh_context_replay_of_atomic_inputs",
+    "steps_compared": 377,
+    "mismatches": [],
+    "consistent": true,
+    "final_state_hash_match": true,
+    "started_at": "2026-12-22T08:59:33.457Z",
+    "timeout_sec": 1800,
+    "timed_out": false,
+    "final_state_hash": {
+      "replayed": "b808b5abedcf291cef9ce9430fa4291f2f9d635ee8394f247921f412822060f6",
+      "recorded": "b808b5abedcf291cef9ce9430fa4291f2f9d635ee8394f247921f412822060f6"
+    },
+    "finished_at": "2026-12-22T09:00:57.201Z"
+  },
+  "data_files": {
+    "manifest": "manifest.json",
+    "trajectory": "trajectory.jsonl",
+    "report": "report.json",
+    "report_md": "report.md",
+    "screenshots": "screenshots/",
+    "final_snapshot": "state/final-snapshot.json",
+    "checkpoint": "state/checkpoint.json"
+  },
+  "limitations": [
+    "pilot-v1 预算为工程试运行值，不是已验证的公平预算",
+    "完整 24 层合法通关参考轨迹尚不具备时，\"通关\"相关的端到端回归只能以局部胜利测试与裁判单元测试代替（见 docs/verification.md）",
+    "本次交付只在 Windows 上实际运行验证；Linux/macOS 未经实机验证。"
+  ]
+}

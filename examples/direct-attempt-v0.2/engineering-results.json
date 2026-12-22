@@ -1,0 +1,65 @@
+{
+  "schema": "motabench.engineering-results/1",
+  "generated_at": "2026-12-22T08:50:00Z",
+  "executed": [
+    {
+      "name": "npm test",
+      "kind": "unit",
+      "result": "pass",
+      "detail": "98/98 (incl. 6 session journal tests, 6 package/zip/packages tests)",
+      "duration_sec": 2
+    },
+    {
+      "name": "npm run test:e2e",
+      "kind": "e2e",
+      "result": "pass",
+      "detail": "64/64 (incl. the self-service session e2e; real browser + engine + HTTP server)",
+      "duration_sec": 515
+    },
+    {
+      "name": "npm run selftest",
+      "kind": "selftest",
+      "result": "pass",
+      "detail": "30/30",
+      "duration_sec": 61
+    },
+    {
+      "name": "npm run selftest -- --full",
+      "kind": "selftest-full",
+      "result": "pass",
+      "detail": "55/55; diagnostics oracle cross-verification 12/12",
+      "duration_sec": 241
+    },
+    {
+      "name": "npm run test:cli",
+      "kind": "cli-smoke",
+      "result": "pass",
+      "detail": "43/43; CLI SMOKE OK",
+      "duration_sec": 175
+    },
+    {
+      "name": "node bin/motabench.mjs doctor --mode structured",
+      "kind": "doctor",
+      "result": "pass",
+      "detail": "8 pass + 1 platform note (Windows only)",
+      "duration_sec": 16
+    },
+    {
+      "name": "npm run audit",
+      "kind": "audit",
+      "result": "pass",
+      "detail": "8 equivalent, 1 known difference (events.min.js), 0 undocumented",
+      "duration_sec": 1
+    }
+  ],
+  "not_run": [
+    {
+      "name": "Docker code backend / deploy images",
+      "reason": "Docker daemon is not running on this machine; only needed for code mode isolation"
+    },
+    {
+      "name": "Linux / macOS",
+      "reason": "only the Windows 11 machine was available"
+    }
+  ]
+}

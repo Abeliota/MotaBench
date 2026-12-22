@@ -1,0 +1,122 @@
+{
+  "schema": "motabench.experiment/1",
+  "experiment_id": "direct-attempt-v0.2",
+  "run_id": "run-20261222084843-526f7793",
+  "generated_at": "2026-12-22T09:00:57.336Z",
+  "attempt_class": "real_agent_attempt",
+  "evaluator": {
+    "bench_version": "0.2.0",
+    "protocol_version": "1",
+    "rules_version": "classic-24f-3bcfcc3/1",
+    "game_upstream_commit": "3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9",
+    "game_tree_sha256": "e8955b416f23e129679be5cddcef4d9594f3d1eee083facb037967dc2ea98e8d",
+    "code_commit": "6dfc6d26f26dd91030110d4e9f3e94fb93bace9b",
+    "workspace_dirty": true,
+    "workspace_diff_sha256": "d5b0cf279bd1658c10df04126ad76c50125672df6b42b5ea4af319aba366f877",
+    "code_commit_note": "repository git HEAD and working-tree status at package time (see summarizer); not recorded by the evaluator itself"
+  },
+  "condition": {
+    "game": {
+      "upstream_commit": "3bcfcc3e6dc082e8fef8ef9e62c0b70cb55d7ef9",
+      "tree_sha256": "e8955b416f23e129679be5cddcef4d9594f3d1eee083facb037967dc2ea98e8d"
+    },
+    "rules_version": "classic-24f-3bcfcc3/1",
+    "protocol_version": "1",
+    "mode": "structured",
+    "objective": "clear",
+    "case_id": null,
+    "case_version": null,
+    "initial_state_source": "engine_default",
+    "initial_state_detail": "core.events.startGame(\"\") → MT0 (6,10)，难度选择为空（原版 startDirectly 流程）",
+    "observation_policy": "classic_ui_equivalent",
+    "classic_ui_aux": {
+      "displayEnemyDamage": true,
+      "displayExtraDamage": false,
+      "battleAnimate": false
+    },
+    "action_semantics": {
+      "atomic_input": "一次按键(按下+抬起) / 一次界面点击 / 一次原版合法瞬移",
+      "move": "一次方向键 = 最多走一格；撞上怪物/门/道具/NPC 触发原版交互",
+      "semantic_actions": "choose/buy/fly/use_item 按实际展开的原子输入数量计费",
+      "excluded": "原版鼠标自动寻路（一次点击走多格）不在动作空间内",
+      "teleport": "复现原版双击瞬移分支（enableMoveDirectly 且 canMoveDirectly 为真时直接落位；不经由自动寻路），计 1 个原子输入并单独统计 teleports"
+    },
+    "mode_capabilities": {
+      "capabilities": {
+        "structured_observation": true,
+        "map_query": true,
+        "damage_calculator": false,
+        "branch_simulation": false,
+        "code_execution": false,
+        "semantic_actions": true
+      },
+      "allowed_action_types": [
+        "key",
+        "click",
+        "teleport",
+        "move",
+        "confirm",
+        "cancel",
+        "choose",
+        "buy",
+        "fly",
+        "use_item",
+        "answer"
+      ]
+    },
+    "budget": {
+      "profile": "pilot-v1",
+      "name": "pilot-v1",
+      "max_atomic_inputs": 8000,
+      "max_requests": 40000,
+      "max_invalid_requests": 400,
+      "max_wall_time_sec": 14400,
+      "max_tool_calls": 4000,
+      "max_sim_atomic_inputs": 60000,
+      "max_sim_depth": 300,
+      "max_sim_branches": 64,
+      "max_sim_branch_ttl_sec": 900,
+      "max_code_runs": 300,
+      "code_wall_time_sec_per_run": 120,
+      "code_total_wall_time_sec": 3600,
+      "code_memory_mb": 1024,
+      "checkpoint_every_inputs": 25,
+      "interruption_policy": "exclude_recorded_downtime",
+      "replay_timeout_sec": 1800
+    },
+    "condition_id": "c16463a6d7501616ae6557d0c2d05eadddae22202e9e099b7ef053e643f7406e"
+  },
+  "agent": {
+    "model": "new-provider/deepseek-v4.1-flash-1214",
+    "agent": "ZCode coding agent (this main conversation)",
+    "agent_version": "unknown",
+    "model_source": "harness-reported (this session's system context states: powered by new-provider/deepseek-v4.1-flash-1214)",
+    "tools_and_memory": "motabench CLI in this main conversation + .motabench/notes.md; conversation context includes earlier rounds' artifacts (r1 pilot notes, first-trial record, source code read during development)",
+    "platform": "win32",
+    "node": "v26.13.0",
+    "developer_agent_took_exam": true,
+    "exposed_to_source_before_exam": true
+  },
+  "context_declarations": {
+    "current_dev_main_session": true,
+    "prior_attempt_experience": true,
+    "prior_experience_details": "This main conversation contains earlier rounds' artifacts: the first-trial record, the r1 independent pilot record and the r1 candidate's notes (floor maps, stairs, shop prices, monster stats), and the evaluator source read while developing v0.1.1-v0.2.0. Early routing (MT0-MT3) resembled those notes; from MT4 on, routes were derived from the fresh per-floor observations of this run.",
+    "source_code_accessible": true,
+    "source_code_actually_used_for_decisions": "partial: prior notes/maps from earlier rounds were in context and influenced early routing (MT0-MT3); engine/adapter source was read during development (before this attempt), not re-read during it. In-run decisions used the public observations of this run (map tiles, book, enemy_damage, shop UI, action results).",
+    "prior_notes_used": true,
+    "reference_route_used": false,
+    "human_intervention": "none",
+    "tools_and_helpers_used": "motabench CLI (session start / observe / act --summary / status / abort / replay / package); a small local formatter .motabench/show.mjs that only re-prints fields of the public observation JSON (map rows, hero stats, book, enemy_damage); a notes file .motabench/notes.md. No game-solving program: no pathfinding, damage-calculation, search or simulation code; decisions were made in this conversation.",
+    "external_information": "none (no web search, no external walkthrough)",
+    "notes_policy": ".motabench/notes.md (git-ignored) holds the route and state record"
+  },
+  "interaction_policy": {
+    "action_batching": "short batches of consecutive single-direction moves along corridors just read from the full floor map (up to 29 moves per batch); every step's summary line was read and checked; all other decisions were one action at a time",
+    "feedback": "act --summary per step (position, hp/atk/def, keys, ui kind, action_result events/tips); full observe (default complete JSON) on first arrival at each floor and whenever the map was needed; selected facts kept in notes.md",
+    "context_management": "full observations saved with --out and read through .motabench/show.mjs (reformatting only); batches bounded the number of tool calls",
+    "prompt_or_instructions": null
+  },
+  "usage_source": "unavailable: this agent cannot measure its own token usage inside the session and did not self-report; the host does not expose per-session token statistics to the agent",
+  "host_statistics": null,
+  "notes": "Real agent attempt (real_agent_attempt) made in the developer's main conversation. The recorded abort detail (termination.detail) ends with a stray editing fragment ('...def 13 to 21 then 17 to 21? wait'); the accurate stat progression: def 10 -> 13 (blue jewel MT3) -> 17 (3F shop) -> 21 (3F shop) -> 24 (blue jewel MT5) -> 27 (blue jewel MT7); atk 10 -> 20 (iron sword MT3) -> 23 (red jewel MT3) -> 26 (red jewel MT7). The termination was the agent's own decision (agent_abort) explained in the detail text; no game rules, state, budgets or judge were modified."
+}

@@ -41,6 +41,13 @@ v0.2.0 把默认使用方式改为"当前主对话里的 Agent 直接参试"：�
 | CLI 全流程 `npm run test:cli` | **43 / 43** |
 | `doctor`（默认与 `--mode structured`）/ `npm run audit` | 8 项通过 + 1 条平台提示；审计 8 equivalent、1 known、0 undocumented |
 
+**实际运行（本轮，通过自助会话流程）**
+
+| 对局 | 类别 | 结果 | 回放核对 | 结果包 |
+| --- | --- | --- | --- | --- |
+| `run-20261222084802-2c4b3ecb` | `engineering_check`（固定动作：18 次确认 + 3 次上移；不是 Agent 成绩） | `agent_abort`（控制方脚本在 21 个输入后结束）；21 输入、10 请求、0 无效 | 一致（21 / 21 步，终局快照哈希一致） | `exports/engineering-check-v0.2`（+ 同名 .zip，本地被忽略目录） |
+| `run-20261222084843-526f7793` | `real_agent_attempt`（本主对话的 Agent 自己决策） | `agent_abort`（Agent 本人决定）；377 输入、383 请求、0 无效；到达 MT7；里程碑 9 / 42；墙钟 547.8 秒 | 一致（377 / 377 步，终局快照哈希一致） | `examples/direct-attempt-v0.2/`（`exports/package-run-20261222084843-526f7793/` 与同名 .zip 的副本）；记录见 [direct-attempt-v0.2.md](direct-attempt-v0.2.md) |
+
 ### 2.1 v0.2 预实验阶段（v0.1.2，在 `c142831` 之上的改动）
 
 第一次独立预实验（[independent-pilot.md](independent-pilot.md)，裁定见 [independent-pilot-r1-ruling.md](independent-pilot-r1-ruling.md)）暴露了评测器的故障。`c142831` 之后的改动分两次形成：对故障的修复（上一轮完成，本轮先核对再固定），以及 r2 的补充（紧凑输出、门记账、故障记录字段、回归补全）。**本轮没有运行第二局独立预实验**：当前环境只能启动继承开发上下文的后台子会话，不满足"在新项目目录里开新会话"的条件；候选包、服务与命令已就绪并实测，交接步骤见 [independent-pilot-r2-handoff.md](independent-pilot-r2-handoff.md)。
